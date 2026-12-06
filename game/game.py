@@ -38,6 +38,17 @@ ITEM_DENSITY = 0.25
 TORCH_BURN = 150.0
 # stamina
 RUN_MULT = 1.5              # running speed vs walking
+WALK_PUSH, RUN_PUSH = 0.5, 0.9   # stick pushed up to half way: walking (slower the less it's pushed); 90%+: running
+
+
+def pace_for(push, can_run):
+    """Speed multiplier for how far the stick is pushed (keyboard = 1), and how much of a run that is (0..1)."""
+    if push <= WALK_PUSH:
+        return push / WALK_PUSH, 0.0
+    if not can_run:
+        return 1.0, 0.0
+    frac = min(1.0, (push - WALK_PUSH) / (RUN_PUSH - WALK_PUSH))
+    return 1.0 + (RUN_MULT - 1.0) * frac, frac
 RUN_COST = 11.0             # stamina per second while running
 SWING_COST = 6.0            # per attack / harvest swing
 WORK_COST = 6.0             # extra for chopping trees and breaking boulders
@@ -705,6 +716,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
 
     def armor(self):
         a = max([ITEMS[i].get("armor", 0) for i in self.player.inv] + [0])
+        a += max([ITEMS[i].get("helmet", 0) for i in self.player.inv] + [0])     # worn as well as body armour
         if self.trait() == "Tough":
             a += 0.15
         if self.has_trophy("alpha"):
@@ -1147,11 +1159,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             if not self.throw_torch():
                 self.say("No torch to throw.", GREY)
             return
-        if p.equipped == "Banana":
-            if p.count("Banana Peel"):
-                self.throw_peel()
-            else:
-                self.say("No peels yet - eat a banana (%s) and keep the peel." % ("X" if self.pad.active else "F"), GREY)
+        if p.equipped == "Banana" and p.count("Banana Peel"):
+            self.throw_peel()                               # (no peels: the banana itself is thrown, below)
             return
         item = self.throwable()
         if not item:
@@ -1258,7 +1267,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
     def eat_lure(self, animal, pk):
         if pk not in self.pickups:
             return
-        self.pickups.remove(pk)
+        self.take_one(pk)
         animal.eating = 5.0 if animal.sp.carnivore else 3.0
         animal.meal = None
         animal.appetite = random.uniform(120, 240)
@@ -1554,7 +1563,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                     continue
                 pk = Pickup(pr.item, x, y, delay=0.35)
                 pk.owner = owner
-                pk.lure = pr.kind == "food"
+                pk.lure = pr.kind == "food" or pr.item in LURE_FRUIT      # (a thrown banana draws herbivores too)
+                pk.born = self.time
                 self.pickups.append(pk)
         self.player = prev
 
@@ -1573,7 +1583,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
     def interact(self, pr):
         p = self.player
         kind = pr.kind
-        if self.feature_interact(pr) or self.tropics_interact(pr):
+        if self.fruit_smash(pr) or self.feature_interact(pr) or self.tropics_interact(pr):
             return
         if kind == "berry_bush":
             if pr.cooldown <= 0:
@@ -1764,12 +1774,19 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.say("%s sleeps until morning. Day %d." % (p.name, self.day()), GOLD)
         self.sfx.play("snore", 0.8)
 
+    def take_one(self, pk):
+        """One thing off a pile on the ground (the pile goes when it's empty)."""
+        pk.count = getattr(pk, "count", 1) - 1
+        if pk.count <= 0 and pk in self.pickups:
+            self.pickups.remove(pk)
+
     def pick_up(self, it):
         self.sfx.play("pickup", 0.5)
         self.sfx.play("grunt_pickup", 0.45, chance=0.12)
-        self.player.add(it.item)
+        n = getattr(it, "count", 1)
+        self.player.add(it.item, n)
         self.pickups.remove(it)
-        self.say("+1 %s" % it.item)
+        self.say("+%d %s" % (n, it.item))
         w = ITEMS[it.item]
         if "dmg" in w and self.player.equipped is None:          # only fills empty hands
             self.player.equipped = it.item
@@ -2179,8 +2196,16 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             self.state = "dead"                     # the whole tribe is down
             self.end_t = 0.0
             return
-        for item, n in list(p.inv.items()):         # belongings stay where they fell
-            self.drop(item, p.x, p.y, n, spread=1.0)
+        kinds = list(p.inv.items())                 # belongings stay where they fell: one pile per kind of thing
+        for k, (item, n) in enumerate(kinds):
+            a = k * 2 * math.pi / max(1, len(kinds)) + random.uniform(-0.3, 0.3)
+            r = random.uniform(0.6, 1.4) if len(kinds) > 1 else 0.0
+            px, py = p.x + math.cos(a) * r, p.y + math.sin(a) * r
+            if self.island.height(px, py) < -0.3:
+                px, py = p.x, p.y
+            pk = Pickup(item, px, py, delay=0.4, count=n)
+            pk.pop = 0.35
+            self.pickups.append(pk)
         p.inv = {}
         p.equipped = p.food = None
         p.torch_time = 0.0
@@ -2769,9 +2794,10 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                 ix, iy = self.pad.move(q.pad_slot)                # analog left stick: any direction
             run = True                                            # running is automatic (stamina permitting)
             if ix or iy:
+                push = min(1.0, math.hypot(ix, iy))               # keyboard: all the way; stick: how far it's pushed
                 wx, wy = self.cam.screen_dir_to_world(ix, iy)
                 n = math.hypot(wx, wy)
-                q.inp = (wx / n, wy / n, run)
+                q.inp = (wx / n * push, wy / n * push, run)
             else:
                 q.inp = (0.0, 0.0, run)
 
@@ -2810,9 +2836,14 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             p.run_ok = False
         elif p.stamina > 40:
             p.run_ok = True
-        p.running = bool(moving and want_run and not p.exhausted and getattr(p, "run_ok", True))
+        push = min(1.0, math.hypot(mx, my))
+        if push > 0:
+            mx, my = mx / push, my / push
+        pace, run_frac = pace_for(push, bool(want_run and not p.exhausted and getattr(p, "run_ok", True)))
+        p.running = bool(moving and run_frac > 0)
+        p.run_frac = run_frac if moving else 0.0
         sp = p.speed * (0.55 if self.island.height(p.x, p.y) < 0 else 1.0) * (0.5 if p.slow_t > 0 else 1.0)
-        sp *= (RUN_MULT if p.running else 1.0) * self.tired_factor()
+        sp *= pace * self.tired_factor()
         logs = p.count("Big Log")
         if logs:
             sp *= max(0.55, 1 - 0.08 * logs)                # heavy logs: let a tribemate keep watch
@@ -2842,8 +2873,9 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                             p.x, p.y = ox, oy
             p.anim = "walk"
             p.anim_t += dt * sp / p.speed                  # legs keep pace with the speed
-            if p.running:
-                self.spend(RUN_COST * dt * (1.2 if p.trait == "Swift" else 1.0) * (0.75 if self.has_trophy("tusk") else 1.0))
+            if p.running:                                   # (half-running costs half as much)
+                self.spend(RUN_COST * p.run_frac * dt * (1.2 if p.trait == "Swift" else 1.0) *
+                           (0.75 if self.has_trophy("tusk") else 1.0))
         else:
             p.anim = "idle"
         p.ride_moving = bool(moving)
@@ -2895,6 +2927,11 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         for it in self.pickups[:]:
             if it.delay <= 0 and abs(it.x - p.x) < 0.7 and abs(it.y - p.y) < 0.7:
                 if math.hypot(it.x - p.x, it.y - p.y) < 0.6:
+                    if it.item == "Banana Peel" and p.running:
+                        if self.time - getattr(it, "born", -99.0) > 2.0:   # (one you just threw is safe a moment)
+                            self.slip_player(p, it)
+                            break
+                        continue                    # running: you don't stop to pick peels up - walk to do that
                     self.pick_up(it)
 
     # ------------------------------------------------------------------ drawing
@@ -2988,6 +3025,9 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             if z != 1.0:
                 img = pygame.transform.scale(img, (int(w), int(h)))
             scr.blit(img, (x, y))
+            if isinstance(e, Pickup) and getattr(e, "count", 1) > 1:   # a pile: how many are in it
+                num = text_surface(str(e.count), self.small, WHITE)
+                scr.blit(num, num.get_rect(midbottom=(sx, y + 4)))
         if len(self.players) > 1:                                  # name tags over the tribe
             for q in self.players:
                 if not q.dead:
@@ -3329,7 +3369,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         if weapon == "Torch":
             detail = "Damage 4  -  throw it burning  x%d" % (p.count("Torch") + (1 if p.torch_time > 0 else 0))
         if weapon == "Banana":
-            detail = "Damage 1  -  throws peels  x%d" % p.count("Banana Peel")
+            detail = ("Damage 1  -  throws peels  x%d" % p.count("Banana Peel") if p.count("Banana Peel")
+                      else "Damage 1  -  no peels: throws a banana  x%d" % p.count("Banana"))
         if weapon == "Meat Bait":
             meat = self.bait_meat()
             n = sum(p.count(m) for m in self.BAIT_ORDER)

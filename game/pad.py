@@ -63,7 +63,8 @@ class Pad:
         return best
 
     def move(self, slot=0):
-        """Left stick of this slot's controller as a screen-space direction (dx, dy), or (0, 0) in the deadzone."""
+        """Left stick of this slot's controller as a screen-space vector (dx, dy): its length (up to 1) is how far
+        the stick is pushed, which sets the pace. (0, 0) in the deadzone."""
         if not self.pads:
             return 0.0, 0.0
         x = self.axis(pygame.CONTROLLER_AXIS_LEFTX, slot)
@@ -72,6 +73,9 @@ class Pad:
             return 0.0, 0.0
         if slot == 0:
             self.active = True
+        n = (x * x + y * y) ** 0.5
+        if n > 1.0:                                     # (square-ish stick gates reach past 1 on the diagonals)
+            x, y = x / n, y / n
         return x, y
 
     def rumble(self, strength=0.6, ms=180, slot=0):

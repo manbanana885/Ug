@@ -220,7 +220,7 @@ class NetHost:
                                  r2(a.health / max(1.0, a.max_health)), r2(getattr(a, "slip_t", 0))]])
         snap = {"t": r2(g.time), "st": g.state, "end": r2(g.end_t), "sh": r2(g.shake), "ack": gu.last_seq, "you": you,
                 "pl": players, "an": animals,
-                "pk": [[k.item, r2(k.x), r2(k.y), r2(k.facing), r2(k.pop)] for k in g.pickups if near(k)],
+                "pk": [[k.item, r2(k.x), r2(k.y), r2(k.facing), r2(k.pop), getattr(k, "count", 1)] for k in g.pickups if near(k)],
                 "pj": [[k.item, r2(k.x), r2(k.y), r2(k.alt), r2(k.facing)] for k in g.projectiles if near(k) and k.delay <= 0],
                 "sp": [[r2(s.x), r2(s.y)] for s in g.spits if near(s)],
                 "wx": {k: r2(v) for k, v in g.weather.mix.items()},
@@ -397,9 +397,9 @@ class NetClient:
         g.animals = list(self.beasts.values())
         # pickups, missiles, venom
         g.pickups = []
-        for item, x, yy, facing, pop in s["pk"]:
+        for item, x, yy, facing, pop, *more in s["pk"]:
             if item in ITEMS:
-                k = Pickup(item, x, yy)
+                k = Pickup(item, x, yy, count=more[0] if more else 1)
                 k.facing, k.pop, k.delay = facing, pop, 99
                 g.pickups.append(k)
         g.projectiles = []
@@ -435,9 +435,11 @@ class NetClient:
         self.conn.send_json("i", {"s": self.seq, "m": [round(mx, 3), round(my, 3)], "r": bool(run), "c": self.cmds[:8]})
         self.cmds = self.cmds[8:]
         if not p.dead and not getattr(p, "flying", False) and (mx or my) and p.attack_t < 0:   # predict our own movement
-            spd = getattr(p, "base_speed", p.speed) * (1.5 if run and not p.exhausted else 1.0)
+            from .game import pace_for
+            push = min(1.0, math.hypot(mx, my))
+            spd = getattr(p, "base_speed", p.speed) * pace_for(push, bool(run and not p.exhausted))[0]
             p.facing = math.atan2(my, mx)
-            p.move(g, mx * spd, my * spd, dt)
+            p.move(g, mx / push * spd, my / push * spd, dt)
             p.anim = "walk"
             p.anim_t += dt * spd / p.speed
             self.history.append((self.seq, mx, my, run, dt))

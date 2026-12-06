@@ -121,6 +121,14 @@ def it_coconut_armor(r):
         cyl("lace%d" % k, 0.2, 0.02, (0, 0, 0.03 + k * 0.16), M["vine"], r, segs=10)
 
 
+def it_coconut_helmet(r):
+    sphere("dome", 0.18, (0, 0, 0.0), M["coconut"], r, scale=(1, 1, 0.62), segs=12, rings=8)
+    cyl("band", 0.185, 0.05, (0, 0, 0.02), M["hide"], r, segs=12)           # hide padding round the edge
+    for sy in (1, -1):                                       # chin straps hanging down either side
+        box("strap", (0.05, 0.03, 0.16), (0.0, sy * 0.19, -0.04), M["hide_dark"], r)
+    sphere("knot", 0.03, (0.0, 0.0, 0.12), M["vine"], r, scale=(1.4, 1.4, 0.6))
+
+
 def banana(r, name, off, yaw, mat_=None):
     pts = []
     for i in range(6):                                       # a curved finger
@@ -151,7 +159,7 @@ def it_banana_peel(r):
 
 ASSETS["coconut_palm"] = (build_coconut_palm, {"full": 1, "empty": 1}, (320, 384), 2.9)
 ASSETS["banana_tree"] = (build_banana_tree, {"full": 1, "empty": 1}, (256, 288), 1.6)
-for _it in ("coconut", "coconut_shell", "coconut_armor", "banana", "banana_peel"):
+for _it in ("coconut", "coconut_shell", "coconut_armor", "coconut_helmet", "banana", "banana_peel"):
     ASSETS["item_" + _it] = (item_builder(globals()["it_" + _it]), {"idle": 1}, (128, 128), 0.08, 2)
 
 

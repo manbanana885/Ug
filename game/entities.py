@@ -109,9 +109,10 @@ class Prop(Entity):
 class Pickup(Entity):
     shadow = 0.0
 
-    def __init__(self, item, x, y, delay=0.0):
+    def __init__(self, item, x, y, delay=0.0, count=1):
         super().__init__(x, y)
         self.item = item
+        self.count = count      # a pile of several of the same thing (what a fallen caveman leaves): one pickup
         self.asset = ITEMS[item]["sprite"]
         self.delay = delay      # can't be picked up until this runs out (lets drops be seen)
         self.pop = 0.0          # little hop when spawned from a harvest

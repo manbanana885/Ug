@@ -106,8 +106,10 @@ ITEMS = {
     "Coconut": {"food": 10, "heal": 5, "empty": "Coconut Shell",        # milk and flesh: food and a good drink
                 "dmg": 5, "reach": 1.1, "held": "caveman_rock", "throw": 6, "missile": "coconut"},   # ...or a bonk
     "Coconut Shell": {}, "Coconut Armor": {"armor": 0.4, "warmth": 0.05},
+    "Coconut Helmet": {"helmet": 0.12},                                   # worn with any body armour: adds to it
     "Banana": {"food": 14, "heal": 6, "empty": "Banana Peel",
-               "dmg": 1, "reach": 1.1, "held": "caveman", "peel_weapon": True},   # in hand, throw throws a peel
+               "dmg": 1, "reach": 1.1, "held": "caveman", "peel_weapon": True,    # in hand, throw throws a peel...
+               "throw": 1, "missile": "banana"},                                 # ...or, with no peels, the banana
     "Banana Peel": {},                                                    # thrown down, beasts slip on it
     # sea shells. fragile: chance of breaking each time it's used (and thrown ones usually break on landing)
     "Shell Knife": {"dmg": 8, "reach": 1.1, "held": "caveman_knife", "knife": True, "fragile": 0.15},
@@ -165,6 +167,8 @@ MISSILE["arrow"] = {"range": 20, "speed": 30, "cooldown": 0.6, "launcher": None,
                     "boosted": {"range": 20, "speed": 30, "cooldown": 0.6, "dmg": 1.0}}
 MISSILE["coconut"] = {"range": 8, "speed": 13, "cooldown": 0.8, "launcher": None, "held": "caveman_rock",
                       "boosted": {"range": 8, "speed": 13, "cooldown": 0.8, "dmg": 1.0}}
+MISSILE["banana"] = {"range": 8, "speed": 12, "cooldown": 0.6, "launcher": None, "held": "caveman_rock",
+                     "boosted": {"range": 8, "speed": 12, "cooldown": 0.6, "dmg": 1.0}}
 MISSILE["knife"] = {"range": 8, "speed": 15, "cooldown": 0.7, "launcher": None, "held": "caveman_knife",
                     "boosted": {"range": 8, "speed": 15, "cooldown": 0.7, "dmg": 1.0}}
 MISSILE["axe"] = {"range": 7, "speed": 13, "cooldown": 0.95, "launcher": None, "held": "caveman_axe",

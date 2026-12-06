@@ -937,9 +937,10 @@ class FeaturesMixin:
         if carry:
             tx, ty = owner.x, owner.y
             if math.hypot(tx - a.x, ty - a.y) < 1.8:
-                owner.add(carry)
+                n = getattr(a, "carry_n", 1)
+                owner.add(carry, n)
                 with self.as_player(owner):
-                    self.say("%s hands you a %s." % (a.tame_name, carry), GOLD)
+                    self.say("%s hands you %s." % (a.tame_name, "a %s" % carry if n == 1 else "%d %ss" % (n, carry)), GOLD)
                 self.sfx.play("pickup", 0.5, (a.x, a.y), self)
                 a.carry = None
                 return False
@@ -951,7 +952,7 @@ class FeaturesMixin:
             if f is None and a.fetch_think <= 0:
                 a.fetch_think = 3.0
                 opts = [k for k in self.pickups if k.delay <= 0 and not getattr(k, "lure", False) and
-                        k.item not in ("Big Log",) and math.hypot(k.x - owner.x, k.y - owner.y) < 9 and
+                        k.item not in ("Big Log", "Banana Peel") and math.hypot(k.x - owner.x, k.y - owner.y) < 9 and
                         math.hypot(k.x - owner.x, k.y - owner.y) > 1.5]
                 if opts:
                     f = a.fetch = min(opts, key=lambda k: (k.x - a.x) ** 2 + (k.y - a.y) ** 2)
@@ -960,7 +961,7 @@ class FeaturesMixin:
             tx, ty = f.x, f.y
             if math.hypot(tx - a.x, ty - a.y) < 0.8:
                 self.pickups.remove(f)
-                a.carry, a.fetch = f.item, None
+                a.carry, a.carry_n, a.fetch = f.item, getattr(f, "count", 1), None
                 return True
         nx, ny = a.nav_target(self, tx, ty, dt)
         dx, dy = nx - a.x, ny - a.y

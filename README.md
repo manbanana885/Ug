@@ -116,7 +116,9 @@ boulder breaks into a Long Stick**. Anything that lands in deep water is lost.
 Carry a **Sling** (rocks) or an **Atlatl** (spears) to throw further, harder and faster.
 
 ## Stamina
-**Running is automatic**: you run whenever you move and have the breath for it, slow to a walk when stamina
+**Running is automatic**: with the keyboard you run whenever you move and have the breath for it. With a
+controller **your pace follows the stick**: pushed up to half way you walk (slower the less you push), 90% or
+more is a full run, and in between you jog (costing part of the running stamina). You slow to a walk when stamina
 drops below 15, and pick the pace back up once it's over 40 (walking recovers it slowly, standing still much
 faster). Running, attacking, throwing and especially chopping trees or breaking boulders use stamina - and every bit of effort makes you hungrier. Stand still to get your breath back; sleeping fills
 it up. Below 30 stamina you slow down (to 60% when empty), swings get slower, and if you run it dry you
@@ -323,13 +325,21 @@ Lash bone onto a regular tool or weapon to upgrade it (the old one is used up):
 - **Coconut palms** grow on the beaches. Shake one (act) or hit it with anything thrown and coconuts drop;
   they grow back after a few minutes. A coconut feeds you and quenches a lot of thirst, and leaves a
   **Coconut Shell**. 4 shells and 2 vines make **Coconut Armor** (blocks 40% of damage, and it's cool to wear).
-  Coconuts also go in the weapon slot: 5 damage as a bonk, or throw one (6 damage, 8 m).
+  A **Coconut Helmet** (2 shells, a vine) is worn as well as any body armor and adds 12% to it.
+  Coconuts also go in the weapon slot: 5 damage as a bonk, or throw one (6 damage, 8 m). Hit a tree or a rock
+  with one (or throw it at one) and it cracks open into a Coconut Shell.
 - **Banana trees** grow in the jungle: pick a bunch, come back later for more (an axe fells an empty one for Big Leaves).
   Bananas also lure timid herbivores when tossed.
 - **Banana peels**: eating a banana leaves its peel. Hold a Banana as your weapon (it does all of 1 damage)
-  and the throw button (R / B) tosses a peel down. Any beast that walks over it **slips and falls
+  and the throw button (R / B) tosses a peel down; with no peels left it throws a banana instead (1 damage, and
+  where it lands it draws in timid herbivores). Don't hit a tree or rock with it: the banana splats, your
+  knuckles hit the bark (3 damage) and all that's left is the peel. Any beast that walks over it **slips and falls
   flat** for a few seconds (big ones longer, and they land harder), and can't attack while it's down.
   The peel is squashed flat by the fall. Toss one in front of a charging raptor.
+  Cavemen slip too - yours included. **Run** over a peel and you land flat on your back for a moment (2 damage);
+  **walk** over it (stick half way or less) and you pick it up. A peel you've just thrown is safe to run over for
+  a couple of seconds. Other-tribe cavemen and your own tribe members slip on them like any beast (and your tribe
+  leaves peels lying where they are instead of fetching them).
 
 ## Sea shells
 Spiral Shells wash up on every beach - and some of them are **hermit crabs**. Tucked into its shell a crab looks
@@ -376,7 +386,8 @@ camera stays between you and a leash keeps you on one screen; player 2's panels 
   the game ends for everyone. Only the host can start a new island (R after the tribe falls), and guests
   follow along to it.
 
-**Dying with friends:** a downed caveman drops their belongings where they fell and is back beside a living
+**Dying with friends:** a downed caveman drops their belongings where they fell (one pile per kind of thing,
+with a number over it saying how many; walk over a pile to take all of it) and is back beside a living
 tribemate after 15 seconds. It's game over only when the whole tribe is down. Anyone who launches the raft
 sails the whole tribe away.
 
@@ -409,7 +420,7 @@ like a ragdoll: you tumble through the air, bounce, and lie flat for a moment be
 Plug in any time (wired or Bluetooth; anything SDL recognises as a game controller works).
 | Button | |
 |---|---|
-| Left stick | move (any direction; you run automatically while you have stamina); scroll menus |
+| Left stick | move (any direction): half way or less walks, 90%+ runs (stamina permitting); scroll menus |
 | A / RT | act / attack; confirm |
 | B or LT | throw (in menus: back) |
 | X | use the selected consumable |
