@@ -1160,8 +1160,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             if not self.throw_torch():
                 self.say("No torch to throw.", GREY)
             return
-        if p.equipped == "Banana" and p.count("Banana Peel"):
-            self.throw_peel()                               # (no peels: the banana itself is thrown, below)
+        if p.equipped in ("Banana", "Banana Peel") and p.count("Banana Peel"):
+            self.throw_peel()                               # (a banana with no peels: the banana is thrown, below)
             return
         item = self.throwable()
         if not item:
@@ -3375,6 +3375,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             detail += "  -  sticky"
         if weapon == "Torch":
             detail = "Damage 4  -  throw it burning  x%d" % (p.count("Torch") + (1 if p.torch_time > 0 else 0))
+        if weapon == "Banana Peel":
+            detail = "Damage 1  -  throws peels  x%d" % p.count("Banana Peel")
         if weapon == "Banana":
             detail = ("Damage 1  -  throws peels  x%d" % p.count("Banana Peel") if p.count("Banana Peel")
                       else "Damage 1  -  no peels: throws a banana  x%d" % p.count("Banana"))

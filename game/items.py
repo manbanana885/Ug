@@ -110,7 +110,8 @@ ITEMS = {
     "Banana": {"food": 14, "heal": 6, "empty": "Banana Peel",
                "dmg": 1, "reach": 1.1, "held": "caveman", "peel_weapon": True,    # in hand, throw throws a peel...
                "throw": 1, "missile": "banana"},                                 # ...or, with no peels, the banana
-    "Banana Peel": {},                                                    # thrown down, beasts slip on it
+    # thrown down, beasts slip on it. With no bananas left you can hold the peels themselves and throw them
+    "Banana Peel": {"dmg": 1, "reach": 1.1, "held": "caveman", "peel_weapon": True},
     # sea shells. fragile: chance of breaking each time it's used (and thrown ones usually break on landing)
     "Shell Knife": {"dmg": 8, "reach": 1.1, "held": "caveman_knife", "knife": True, "fragile": 0.15},
     "Shell Horn": {"horn": True},                                         # blown from the consumable slot

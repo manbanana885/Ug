@@ -332,7 +332,8 @@ Lash bone onto a regular tool or weapon to upgrade it (the old one is used up):
   Bananas also lure timid herbivores when tossed.
 - **Banana peels**: eating a banana leaves its peel. Hold a Banana as your weapon (it does all of 1 damage)
   and the throw button (R / B) tosses a peel down; with no peels left it throws a banana instead (1 damage, and
-  where it lands it draws in timid herbivores). Don't hit a tree or rock with it: the banana splats, your
+  where it lands it draws in timid herbivores). Out of bananas but still carrying peels? The peels themselves go in the
+  weapon slot, and throw tosses them the same way. Don't hit a tree or rock with it: the banana splats, your
   knuckles hit the bark (3 damage) and all that's left is the peel. Any beast that walks over it **slips and falls
   flat** for a few seconds (big ones longer, and they land harder), and can't attack while it's down.
   The peel is squashed flat by the fall. Toss one in front of a charging raptor.
