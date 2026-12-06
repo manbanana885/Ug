@@ -51,10 +51,11 @@ QUIRKS = {
 # ---------------------------------------------------------------- fire
 # how long each kind of thing burns (seconds); anything not listed doesn't catch
 FLAMMABLE = {"grass": 4, "bush": 7, "berry_bush": 7, "desert_shrub": 5, "dead_tree": 12, "tree": 14, "palm": 12, "pine": 16,
+             "coconut_palm": 12, "banana_tree": 8,
              "lean_to": 10, "grass_hut": 14, "drying_rack": 8, "wall": 18, "gate": 15, "stump": 8, "spike_pit": 6,
              "spike_wall": 9, "sling_turret": 10, "hatchery": 3}
-BURNS_TO_STUMP = {"tree", "palm", "dead_tree", "pine"}
-FIRE_SIZE = {"pine": 1.7, "tree": 1.6, "palm": 1.4, "dead_tree": 1.3, "grass_hut": 1.8, "wall": 1.2, "gate": 1.1, "lean_to": 1.2, "spike_wall": 1.0}
+BURNS_TO_STUMP = {"tree", "palm", "dead_tree", "pine", "coconut_palm"}
+FIRE_SIZE = {"pine": 1.7, "tree": 1.6, "palm": 1.4, "coconut_palm": 1.4, "banana_tree": 1.2, "dead_tree": 1.3, "grass_hut": 1.8, "wall": 1.2, "gate": 1.1, "lean_to": 1.2, "spike_wall": 1.0}
 MAX_BLAZES = 120
 
 # ---------------------------------------------------------------- loot tables
@@ -396,6 +397,9 @@ class ExtrasMixin:
                     self.sfx.play("growl", 0.8, (a.x, a.y), self)
                     a.warn_cd = 30.0
                     break
+        if getattr(a, "called_t", 0) > 0:                     # the shell horn: drop everything and come
+            a.called_t = 0.0 if od < 2.5 else a.called_t - dt
+            t = a.ally_target = None
         sp = a.sp
         reach = a.radius + (t.radius if t is not None else 0) + 0.7
         if a.attack_t >= 0:
@@ -420,7 +424,7 @@ class ExtrasMixin:
                 return
         elif od > 3.5:
             tx, ty = owner.x, owner.y
-            speed = sp.speed * (1.25 if od > 9 else 0.8)
+            speed = sp.speed * (1.4 if getattr(a, "called_t", 0) > 0 else 1.25 if od > 9 else 0.8)
         else:
             a.anim = "idle"
             return
@@ -438,7 +442,7 @@ class ExtrasMixin:
     # ================================================================ animal hooks
     def animal_pre_update(self, a, dt):
         """Called first in Animal.update. True = this animal is fully handled here (skip the normal AI)."""
-        if self.feature_pre_update(a, dt):
+        if self.tropics_pre_update(a, dt) or self.feature_pre_update(a, dt):
             return True
         if a.tangle_t > 0:
             a.tangle_t -= dt
@@ -536,7 +540,7 @@ class ExtrasMixin:
             self.say("The flames send the beasts running!", GOLD)
 
     def throw_torch(self):
-        """Toss with a Torch selected: throws a burning torch (the lit one in hand, else a fresh one)."""
+        """Throw with a Torch in hand: throws a burning torch (the lit one, else a fresh one)."""
         p = self.player
         if p.torch_time > 0:
             p.torch_time = 0.0
@@ -544,9 +548,8 @@ class ExtrasMixin:
             p.take("Torch")
         else:
             return False
-        if p.food == "Torch" and not p.count("Torch"):
-            opts = self.consumables()
-            p.food = opts[0] if opts else None
+        if p.equipped == "Torch" and not p.count("Torch"):
+            p.equipped = None
         from .entities import Projectile
         ground = self.island.ground(p.x, p.y)
         pj = Projectile("Torch", p.x + math.cos(p.facing) * 0.35, p.y + math.sin(p.facing) * 0.35, ground + 1.45,
@@ -905,7 +908,7 @@ class ExtrasMixin:
         if camp["thief_t"] <= 0:
             camp["thief_t"] = random.uniform(100, 180)
             idle = [m for m in camp["members"] if m.job == "home"]
-            marks = [q for q in self.players if not q.dead and q.inv and
+            marks = [q for q in self.players if not q.dead and q.inv and not self.has_trophy("shell", q) and
                      math.hypot(q.x - camp["x"], q.y - camp["y"]) < 90]
             if idle and marks:
                 thief = random.choice(idle)
@@ -951,10 +954,11 @@ class ExtrasMixin:
         gift = random.choice(RIVAL_GIFTS)
         p.add(gift)
         camp["hostile"] = False
-        camp["friendly"] += 1
+        was = camp["friendly"]
+        camp["friendly"] += 2 if self.has_trophy("shell") else 1         # they like a fellow shell-wearer
         self.sfx.play("grunt_win", 0.8)
         self.say("You leave %s. The other tribe grunts happily and gives you: %s!" % (", ".join(offer), gift), GOLD)
-        if camp["friendly"] == 1:
+        if was == 0:
             self.say_all("The other tribe is friendly now - no more stealing.", GOLD)
 
     # ================================================================ events
@@ -1110,13 +1114,13 @@ class ExtrasMixin:
         return {"tiny": 0.6, "giant": 1.35, "gigantism": 2.0}.get(self.quirk, 1.0)
 
     def quirk_spawn_mult(self, thing):
-        if self.quirk == "barren" and thing in ("tree", "palm", "dead_tree", "pine"):
+        if self.quirk == "barren" and thing in ("tree", "palm", "dead_tree", "pine", "coconut_palm", "banana_tree"):
             return 0.25
-        if self.quirk == "winter" and thing in ("palm", "desert_shrub"):
+        if self.quirk == "winter" and thing in ("palm", "desert_shrub", "coconut_palm", "banana_tree"):
             return 0.12                                     # palms don't like the snow
         if self.quirk == "winter" and thing in ("berry_bush", "Red Fruit"):
             return 0.4                                      # slim pickings in winter
-        if self.quirk == "volcano" and thing in ("tree", "palm", "pine", "bush", "grass"):
+        if self.quirk == "volcano" and thing in ("tree", "palm", "pine", "bush", "grass", "coconut_palm", "banana_tree"):
             return 0.6
         if self.quirk == "bounty":
             return 2.0 if thing == "berry_bush" else (1.7 if thing in ITEMS else 1.0)

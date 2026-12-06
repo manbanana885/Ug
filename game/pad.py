@@ -4,13 +4,12 @@ Uses SDL's GameController API, so buttons are named by the Xbox layout regardles
 Button presses are turned into the same key events the keyboard sends, so every menu and action
 works on both without duplicate logic. The left stick is read every frame for analog movement.
 
-    Left stick   move                    A / RT   act, attack, confirm
+    Left stick   move (running is automatic)   A / RT   act, attack, confirm
     LB / RB      turn camera             B        back (close crafting / menu)
     Right stick  flick left/right turns  X        use the selected consumable
-    B / LT       throw the held spear or rock (or a rock from the bag)
+    B / LT       throw what's in your hand (a Banana throws a peel, a Torch flies burning)
     D-pad        up/down: weapon (menus: move), left/right: consumable
     Y / View     crafting                Start    menu (quit?)
-    L-stick click  toggle running (stops when you let go of the stick)
 
 `active` says which device the player is using right now, so the HUD can show the right guide.
 """
@@ -31,7 +30,6 @@ class Pad:
         self.owner = {}           # instance id -> player slot (unassigned controllers can press START to join)
         self.active = False       # True once the controller was the last thing used (HUD shows pad hints)
         self.trig = {}            # slot -> trigger / right-stick edge state
-        self.runs = {}            # slot -> running (left-stick click toggles; letting go of the stick stops it)
         self.navs = {}            # slot -> (held direction, repeat timer) for menu scrolling
         if sdl_controller:
             sdl_controller.init()
@@ -54,14 +52,6 @@ class Pad:
             print("!! couldn't open controller", index, e)
 
     # --- helpers ------------------------------------------------------------------------
-    @property
-    def run(self):
-        return self.runs.get(0, False)
-
-    @run.setter
-    def run(self, v):
-        self.runs[0] = v
-
     def axis(self, axis, slot=0):
         best = 0.0
         for iid, c in self.pads.items():
@@ -79,7 +69,6 @@ class Pad:
         x = self.axis(pygame.CONTROLLER_AXIS_LEFTX, slot)
         y = self.axis(pygame.CONTROLLER_AXIS_LEFTY, slot)
         if (x * x + y * y) ** 0.5 < DEADZONE:
-            self.runs[slot] = False
             return 0.0, 0.0
         if slot == 0:
             self.active = True
@@ -134,9 +123,6 @@ class Pad:
             if slot == 0:
                 self.active = True
             pl = game.player_for_slot(slot)
-            if ev.button == pygame.CONTROLLER_BUTTON_LEFTSTICK and game.menu is None and game.state == "play":
-                self.runs[slot] = not self.runs.get(slot, False)
-                return []
             return [(slot, self.key(k)) for k in self.button(ev.button, game, pl)]
         if ev.type == pygame.CONTROLLERAXISMOTION and slot is not None:
             v = ev.value / AXIS_MAX
@@ -189,7 +175,6 @@ class Pad:
                     pygame.CONTROLLER_BUTTON_RIGHTSHOULDER: [pygame.K_e]}.get(b, [])
         return {pygame.CONTROLLER_BUTTON_A: [pygame.K_SPACE],
                 pygame.CONTROLLER_BUTTON_B: [pygame.K_r],               # throw
-                pygame.CONTROLLER_BUTTON_RIGHTSTICK: [pygame.K_g],      # toss your selected food (a lure)
                 pygame.CONTROLLER_BUTTON_X: [pygame.K_f],               # use consumable
                 pygame.CONTROLLER_BUTTON_Y: [pygame.K_c],
                 pygame.CONTROLLER_BUTTON_BACK: [pygame.K_c],

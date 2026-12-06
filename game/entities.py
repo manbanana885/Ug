@@ -7,6 +7,8 @@ from .items import ITEMS
 # kind: (solid radius or 0, interact radius, shadow radius, asset list)
 PROPS = {
     "palm": (0.25, 1.2, 1.0, ["palm_0", "palm_1"]),
+    "coconut_palm": (0.25, 1.3, 1.0, ["coconut_palm"]),
+    "banana_tree": (0.3, 1.3, 1.0, ["banana_tree"]),
     "tree": (0.35, 1.3, 1.5, ["tree_0", "tree_1"]),
     "pine": (0.3, 1.3, 1.2, ["pine_0", "pine_1"]),
     "bush": (0.0, 1.0, 0.6, ["bush"]),
@@ -75,7 +77,7 @@ class Prop(Entity):
         self.solid, self.reach, self.shadow, assets = PROPS[kind]
         self.asset = assets[variant if variant is not None else random.randrange(len(assets))]
         self.facing = random.randrange(8) * math.pi / 4
-        self.big = kind in ("palm", "tree", "pine", "lean_to", "dead_tree", "grass_hut")
+        self.big = kind in ("palm", "tree", "pine", "lean_to", "dead_tree", "grass_hut", "coconut_palm", "banana_tree")
         self.hits = 0
         self.cooldown = 0.0        # time until it can be harvested again
         self.hp = {"wall": 60.0, "spike_pit": 4.0, "gate": 45.0, "spike_wall": 24.0}.get(kind, 0.0)   # walls take a beating; pits wear out
@@ -88,7 +90,7 @@ class Prop(Entity):
 
     def frame(self, game):
         d = game.cam.sprite_dir(self.facing)
-        if self.kind in ("berry_bush", "nest"):
+        if self.kind in ("berry_bush", "nest", "coconut_palm", "banana_tree"):
             return game.sprites.get(self.asset, "full" if self.cooldown <= 0 else "empty", d)
         if self.kind == "hatchery":
             return game.sprites.get(self.asset, "full", d, 0, 0.6)

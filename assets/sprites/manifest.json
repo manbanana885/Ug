@@ -9,7 +9,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -105,7 +106,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -1872,7 +1874,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    176,
@@ -1925,7 +1928,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    176,
@@ -1942,7 +1946,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -1995,7 +2000,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -2012,7 +2018,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -2065,7 +2072,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -2082,7 +2090,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    176,
@@ -2135,7 +2144,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    176,
@@ -2152,7 +2162,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -2205,7 +2216,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -3343,7 +3355,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -3360,7 +3373,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    176,
@@ -3377,7 +3391,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -3394,7 +3409,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -3411,7 +3427,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    176,
@@ -3428,7 +3445,8 @@
   "anims": {
    "idle": 1,
    "walk": 4,
-   "attack": 3
+   "attack": 3,
+   "throw": 3
   },
   "size": [
    160,
@@ -4000,6 +4018,175 @@
   "density": 2
  },
  "item_stew": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "coconut_palm": {
+  "dirs": 8,
+  "anims": {
+   "full": 1,
+   "empty": 1
+  },
+  "size": [
+   320,
+   384
+  ],
+  "anchor": [
+   160.0,
+   290.4292639411674
+  ],
+  "density": 1
+ },
+ "banana_tree": {
+  "dirs": 8,
+  "anims": {
+   "full": 1,
+   "empty": 1
+  },
+  "size": [
+   256,
+   288
+  ],
+  "anchor": [
+   128.0,
+   198.30580079512686
+  ],
+  "density": 1
+ },
+ "item_coconut": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_coconut_shell": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_coconut_armor": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_banana": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_banana_peel": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "animal_hermit_crab": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   96,
+   96
+  ],
+  "anchor": [
+   48.0,
+   48.0
+  ],
+  "density": 1
+ },
+ "item_shell_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_shell_horn": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_shell_necklace": {
   "dirs": 8,
   "anims": {
    "idle": 1

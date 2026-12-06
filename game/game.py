@@ -20,6 +20,7 @@ from .world import (Island, SAND, GRASS, JUNGLE, ROCK, WATER, DESERT, OASIS, VOL
 from .weather import Weather, LABEL as WEATHER_LABEL
 from .extras import ExtrasMixin, QUIRKS, TRAITS
 from .features import FeaturesMixin
+from .tropics import TropicsMixin, TROPIC_TREES
 from .ui import text_surface, wrap
 from .entities import blocks
 
@@ -49,7 +50,7 @@ HABITAT = {"beach": (SAND,), "grassland": (GRASS,), "jungle": (JUNGLE, RAINFORES
            "cave": (CAVE,)}
 FIRE_WARMTH = 5.0           # metres from a campfire that keep the cold off
 SPAWN = {
-    SAND: [("palm", 0.035), ("Spiral Shell", 0.012), ("Flat Rock", 0.004), ("Short Stick", 0.004)],
+    SAND: [("palm", 0.014), ("coconut_palm", 0.024), ("Spiral Shell", 0.012), ("Flat Rock", 0.004), ("Short Stick", 0.004)],
     GRASS: [("grass", 0.24), ("tree", 0.006), ("bush", 0.012), ("berry_bush", 0.008),          # open grassland: tall grass
             ("boulder", 0.006), ("Sharp Rock", 0.008), ("Hard Rock", 0.006), ("Flat Rock", 0.004),
             ("Long Stick", 0.006), ("Short Stick", 0.007), ("Strong Stick", 0.004), ("Pointy Stick", 0.002),
@@ -62,7 +63,7 @@ SPAWN = {
              ("Dry Grass", 0.008)],
     OASIS: [("palm", 0.09), ("berry_bush", 0.03), ("grass", 0.06), ("bush", 0.02), ("Red Fruit", 0.02), ("Big Leaf", 0.02),
             ("Vine", 0.015)],
-    RAINFOREST: [("palm", 0.06), ("tree", 0.05), ("bush", 0.07), ("berry_bush", 0.02), ("grass", 0.03), ("Vine", 0.04),
+    RAINFOREST: [("palm", 0.05), ("banana_tree", 0.025), ("tree", 0.05), ("bush", 0.07), ("berry_bush", 0.02), ("grass", 0.03), ("Vine", 0.04),
                  ("Big Leaf", 0.03), ("Red Fruit", 0.012), ("Bendy Stick", 0.008), ("Long Stick", 0.004)],
     PINES: [("pine", 0.09), ("boulder", 0.008), ("bush", 0.01), ("grass", 0.01), ("Tree Resin", 0.008), ("Long Stick", 0.008),
             ("Strong Stick", 0.008), ("Short Stick", 0.006)],
@@ -111,7 +112,7 @@ LEASH = 18.0                # local co-op: how far apart two players on one scre
 RESPAWN_TIME = 15.0
 
 
-class Game(ExtrasMixin, FeaturesMixin):
+class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
     # per-player state, read through whichever player is current
     messages = _per_player("messages")
     notes = _per_player("notes")
@@ -151,6 +152,7 @@ class Game(ExtrasMixin, FeaturesMixin):
         self.player = None
         self.init_extras()
         self.init_features()
+        self.init_tropics()
         self.level = 1
         self.set_difficulty()
         self.to_title = False       # main.py goes back to the title screen
@@ -565,7 +567,9 @@ class Game(ExtrasMixin, FeaturesMixin):
         if self.darkness() <= 0.25:
             return
         if p.torch_time <= 0 and p.count("Torch"):
+            held = p.equipped
             p.take("Torch")
+            p.equipped = held                       # (lighting your last torch keeps it in your hand)
             p.torch_time = TORCH_BURN
             self.say("%s lights a torch." % p.name, GOLD)
             self.sfx.play("torch_light", 0.8)
@@ -1055,6 +1059,7 @@ class Game(ExtrasMixin, FeaturesMixin):
             if w.get("sticky"):
                 best[1].sticky_t = max(best[1].sticky_t, 5.0)
             self.hurt_animal(best[1], w["dmg"] * self.dmg_mult(), heavy=w.get("heavy", False), pierce=w.get("missile") == "spear")
+            self.wear_tool(p.equipped)
             return
         # 2. use the prop in front
         best = None
@@ -1066,6 +1071,7 @@ class Game(ExtrasMixin, FeaturesMixin):
             pr = best[1]
             p.facing = math.atan2(pr.y - p.y, pr.x - p.x)
             self.interact(pr)
+            self.wear_tool(p.equipped)
             return
         if peaceful is not None and self.recruit(peaceful[1]):
             return
@@ -1108,12 +1114,13 @@ class Game(ExtrasMixin, FeaturesMixin):
 
     # ------------------------------------------------------------------ throwing
     def throwable(self):
-        """What the throw button would throw: the held spear/rock, else a rock from the bag."""
+        """What the throw button would throw: the weapon in your hand (a bow shoots its arrows instead).
+        Empty-handed, you throw a rock from your bag."""
         p = self.player
         if p.equipped and ITEMS[p.equipped].get("bow"):
             return self.ammo()
-        if p.equipped and ITEMS[p.equipped].get("throw") and p.count(p.equipped):
-            return p.equipped
+        if p.equipped and p.count(p.equipped):
+            return p.equipped if ITEMS[p.equipped].get("throw") else None
         return next((r for r in ROCK_ORDER if p.count(r)), None)
 
     def throw_stats(self, item):
@@ -1136,12 +1143,22 @@ class Game(ExtrasMixin, FeaturesMixin):
         if p.equipped == "Meat Bait":
             self.throw_bait()
             return
+        if p.equipped == "Torch":
+            if not self.throw_torch():
+                self.say("No torch to throw.", GREY)
+            return
+        if p.equipped == "Banana":
+            if p.count("Banana Peel"):
+                self.throw_peel()
+            else:
+                self.say("No peels yet - eat a banana (%s) and keep the peel." % ("X" if self.pad.active else "F"), GREY)
+            return
         item = self.throwable()
         if not item:
             if p.equipped and ITEMS[p.equipped].get("bow"):
                 self.say("No arrows! Craft Arrows from Short Sticks and a Sharp Rock.", GREY)
             else:
-                self.say("Nothing to throw. Rocks and spears can be thrown.", GREY)
+                self.say("Nothing to throw. Whatever weapon you hold gets thrown - or carry rocks.", GREY)
             return
         st = self.throw_stats(item)
         kind = ITEMS[item]["missile"]
@@ -1161,6 +1178,9 @@ class Game(ExtrasMixin, FeaturesMixin):
             angle = best[1]
         p.facing = angle
         was_held = p.equipped == item
+        if kind in ("club", "axe", "knife") and not p.count(item) > 1:
+            self.note("throw_weapon", "You threw your %s! Pick it up where it lands. Spears fly furthest, then rocks, "
+                                      "knives, axes - clubs only a few steps." % item.lower(), GOLD)
         p.take(item)
         if p.equipped is None and ITEMS[item].get("dmg") and p.count(item):
             p.equipped = item
@@ -1172,6 +1192,7 @@ class Game(ExtrasMixin, FeaturesMixin):
             pj.was_held = was_held
         else:
             pj = Projectile(item, sx, sy, ground + 1.45, angle, dist, st["speed"], st["dmg"], kind, delay=0.1)
+            pj.spin = kind in ("rock", "axe", "club", "knife")         # tumbling end over end
             if best:                                     # aim at its body, uphill or down
                 tgt = best[2]
                 tz = self.island.ground(tgt.x, tgt.y) + min(0.8, tgt.radius) + (tgt.alt if tgt.sp.flying else 0)
@@ -1196,14 +1217,14 @@ class Game(ExtrasMixin, FeaturesMixin):
         if p.attack_t >= 0 or p.cooldown > 0:
             return
         food = p.food if p.food and p.count(p.food) else None
-        if food == "Torch" or (food is None and p.food == "Torch" and p.torch_time > 0):
-            self.throw_torch()
-            return
         if food is None and self.build_recipe(p.food):
             self.say("Build it with %s - the see-through %s shows where." % ("X" if self.pad.active else "F", p.food), GREY)
             return
         if food is None:
             self.say("Nothing to toss. Pick a food with 3 / 4 (D-pad left / right).", GREY)
+            return
+        if ITEMS[food].get("horn"):
+            self.blow_horn()
             return
         if "drink" in ITEMS[food]:
             self.say("Better drink that than throw it (F).", GREY)
@@ -1455,7 +1476,7 @@ class Game(ExtrasMixin, FeaturesMixin):
             else:
                 self.pickups.append(Pickup(b.item, landed[0], landed[1], delay=0.3))
 
-    PROP_HEIGHT = {"tree": 3.5, "pine": 4.5, "palm": 4.5, "boulder": 2.2, "stump": 0.6, "campfire": 0.7, "basalt": 2.2, "dead_tree": 3.0,
+    PROP_HEIGHT = {"tree": 3.5, "pine": 4.5, "palm": 4.5, "coconut_palm": 4.5, "banana_tree": 2.6, "boulder": 2.2, "stump": 0.6, "campfire": 0.7, "basalt": 2.2, "dead_tree": 3.0,
                    "mammoth_skull": 1.4, "ribcage": 1.2, "wall": 1.9, "spike_wall": 1.3,
                    "gate": 1.6, "big_boulder": 2.0, "copper_ore": 1.4, "iron_ore": 1.4, "totem": 2.3, "paint_rock": 1.8,
                    "sling_turret": 1.4, "spirit_totem": 3.0, "cave_wall": 3.0, "old_painting": 1.8, "smelter": 2.3}   # how high a missile can hit them
@@ -1483,7 +1504,7 @@ class Game(ExtrasMixin, FeaturesMixin):
                 pr.alt += pr.vz * h
                 g = isl.ground(pr.x, pr.y)
                 above = pr.alt - g
-                for r in (self.animals if pr.kind != "food" else ()):   # tossed food doesn't hurt anyone
+                for r in (self.animals if pr.kind not in ("food", "peel") else ()):   # tossed food / peels don't hurt anyone
                     if getattr(r, "owner", None) is not None:
                         continue                           # never your own wolf
                     tall = r.radius * 2.2 + 0.6
@@ -1502,6 +1523,7 @@ class Game(ExtrasMixin, FeaturesMixin):
                             (p.x - pr.x) ** 2 + (p.y - pr.y) ** 2 < (p.solid + 0.15) ** 2:
                         p.flash = 0.12
                         self.sfx.play("clatter" if p.kind in ("boulder", "basalt") else "chop", 0.8, (pr.x, pr.y), self)
+                        self.missile_struck_prop(pr, p)
                         if p.kind in ("boulder", "basalt") and pr.kind == "spear":
                             pr.item = "Long Stick"
                             self.say("The spear tip shatters on the rock!", GREY)
@@ -1527,6 +1549,9 @@ class Game(ExtrasMixin, FeaturesMixin):
                     continue
                 if pr.kind == "arrow" and random.random() < 0.4:
                     continue                               # snapped
+                if ITEMS.get(pr.item, {}).get("fragile") and random.random() < 0.6:
+                    self.say("The %s shatters." % pr.item.lower(), GREY)
+                    continue
                 pk = Pickup(pr.item, x, y, delay=0.35)
                 pk.owner = owner
                 pk.lure = pr.kind == "food"
@@ -1548,7 +1573,7 @@ class Game(ExtrasMixin, FeaturesMixin):
     def interact(self, pr):
         p = self.player
         kind = pr.kind
-        if self.feature_interact(pr):
+        if self.feature_interact(pr) or self.tropics_interact(pr):
             return
         if kind == "berry_bush":
             if pr.cooldown <= 0:
@@ -1574,7 +1599,7 @@ class Game(ExtrasMixin, FeaturesMixin):
             if random.random() < 0.5:
                 self.drop("Short Stick", pr.x, pr.y)
             self.remove_prop(pr)
-        elif kind in ("tree", "palm", "dead_tree", "pine"):
+        elif kind in ("tree", "palm", "dead_tree", "pine", "coconut_palm"):
             self.swing()
             pr.flash = 0.12
             axe = self.held_tool("chop")
@@ -1586,7 +1611,7 @@ class Game(ExtrasMixin, FeaturesMixin):
                 self.spend(WORK_COST)
                 self.sfx.play("chop", 0.9)
                 if pr.hits >= 3:
-                    self.drop("Big Log", pr.x, pr.y, {"tree": 3, "palm": 2, "dead_tree": 1, "pine": 3}[kind])
+                    self.drop("Big Log", pr.x, pr.y, {"tree": 3, "palm": 2, "dead_tree": 1, "pine": 3, "coconut_palm": 2}[kind])
                     if kind == "pine":
                         self.drop("Tree Resin", pr.x, pr.y, random.randint(1, 2))      # pines are full of resin
                     if kind == "tree":
@@ -1962,7 +1987,7 @@ class Game(ExtrasMixin, FeaturesMixin):
 
     def beaver_fells_tree(self, b):
         for t in self.props_near(b.x, b.y, 3):
-            if t.kind in ("tree", "palm", "pine") and math.hypot(t.x - b.x, t.y - b.y) < 2.5:
+            if t.kind in ("tree", "palm", "pine", "coconut_palm") and math.hypot(t.x - b.x, t.y - b.y) < 2.5:
                 self.remove_prop(t)
                 self.add_prop(Prop("stump", t.x, t.y))
                 self.drop("Big Log", t.x, t.y, 2)
@@ -2198,7 +2223,8 @@ class Game(ExtrasMixin, FeaturesMixin):
         with self.as_player(p):
             self.say("%s is back! (your things are where you fell)" % p.name, GOLD)
 
-    WEAPON_KINDS = ("club", "spear", "knife", "axe", "pick", "hammer", "bow", "boomerang", "bola", "rock")
+    WEAPON_KINDS = ("club", "spear", "knife", "axe", "pick", "hammer", "bow", "boomerang", "bola", "rock", "torch",
+                    "coconut", "banana")
     AMMO = ("Iron Arrow", "Copper Arrow", "Arrow", "Tar Arrow", "Fire Arrow")                           # each kind you carry is its own bow entry
 
     @staticmethod
@@ -2216,6 +2242,12 @@ class Game(ExtrasMixin, FeaturesMixin):
     @staticmethod
     def _base_kind(item):
         w = ITEMS[item]
+        if w.get("torch_weapon"):
+            return "torch"
+        if w.get("peel_weapon"):
+            return "banana"
+        if w.get("missile") == "coconut":
+            return "coconut"
         if w.get("bow"):
             return "bow"
         if w.get("knife"):
@@ -2253,6 +2285,8 @@ class Game(ExtrasMixin, FeaturesMixin):
                     out += [(best, a) for a in ammo] or [(best, None)]
                 else:
                     out.append((best, None))
+        if self.player.torch_time > 0 and not self.player.count("Torch"):
+            out.append(("Torch", None))                     # the lit torch in your hand, even with no spares
         if self.bait_meat():
             out.append(("Meat Bait", None))                 # throw meat to distract beasts / tame wolves
         return out
@@ -2309,7 +2343,8 @@ class Game(ExtrasMixin, FeaturesMixin):
 
     def consumables(self, buildings=True):
         """What the CONSUMABLE slot cycles through: food, drinks, torches - and anything you could build right now."""
-        opts = [i for i in ITEMS if ("food" in ITEMS[i] or "drink" in ITEMS[i] or "toss" in ITEMS[i]) and self.player.count(i)]
+        opts = [i for i in ITEMS if ("food" in ITEMS[i] or "drink" in ITEMS[i] or "toss" in ITEMS[i] or "horn" in ITEMS[i])
+                and self.player.count(i)]
         if buildings:
             for rc in self.recipes:
                 if ITEMS[rc.result].get("place") and rc.result not in opts and self.can_craft(rc):
@@ -2370,6 +2405,9 @@ class Game(ExtrasMixin, FeaturesMixin):
             self.say("Nothing to eat!", RED)
             return
         info = ITEMS[food]
+        if info.get("horn"):
+            self.blow_horn()
+            return
         if info.get("place"):                   # a building: put it up where the see-through preview stands
             rc = self.build_recipe(food)
             if rc is not None:
@@ -2377,9 +2415,6 @@ class Game(ExtrasMixin, FeaturesMixin):
             if not self.food_ok(food):
                 p.food = self.next_food()
             self.slot_flash["food"] = 0.3
-            return
-        if "toss" in info:
-            self.say("Toss it (G / right-stick click) to throw it burning: scares beasts off, sets dry grass alight.", GREY)
             return
         if "drink" in info:
             if p.thirst > 97:
@@ -2403,7 +2438,12 @@ class Game(ExtrasMixin, FeaturesMixin):
         if info.get("empty"):
             p.add(info["empty"])                # the pot is kept
         p.hunger = min(100, p.hunger + info["food"] * glut)
-        p.thirst = min(100.0, p.thirst + {"Red Fruit": 10, "Red Berry": 3}.get(food, 0))   # juicy
+        p.thirst = min(100.0, p.thirst + {"Red Fruit": 10, "Red Berry": 3, "Coconut": 30, "Banana": 3}.get(food, 0))   # juicy
+        if food in LURE_MEAT:
+            p.thirst = max(0.0, p.thirst - 5)       # salty, chewy meat: makes you a little thirstier
+        if food == "Banana":
+            self.note("peel", "Keep the peel! Hold a Banana as your weapon and throw (%s) to toss a peel - beasts slip on it."
+                      % ("B" if self.pad.active else "R"))
         if info.get("mend") and p.wound > 0:
             p.wound = max(0.0, p.wound - info["mend"] * glut)
             self.say("Wounds mend. Max health %d." % p.max_health, GOLD)
@@ -2685,6 +2725,7 @@ class Game(ExtrasMixin, FeaturesMixin):
                 pr.flash -= dt
         self.update_projectiles(dt)
         self.update_extras(dt)
+        self.update_tropics(dt)
         self.path_budget = 2            # A* searches allowed this frame (see Animal.nav_target)
         living = [q for q in self.players if not q.dead]
         for r in self.animals[:]:
@@ -2724,10 +2765,9 @@ class Game(ExtrasMixin, FeaturesMixin):
             if q.pad_slot == 0:
                 ix = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
                 iy = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
-                run = bool(keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT])
             if not (ix or iy):
                 ix, iy = self.pad.move(q.pad_slot)                # analog left stick: any direction
-            run = run or self.pad.runs.get(q.pad_slot, False)
+            run = True                                            # running is automatic (stamina permitting)
             if ix or iy:
                 wx, wy = self.cam.screen_dir_to_world(ix, iy)
                 n = math.hypot(wx, wy)
@@ -2764,7 +2804,13 @@ class Game(ExtrasMixin, FeaturesMixin):
         p.push = (mx, my) if moving else None             # (spike walls only jab a caveman walking into them)
         if p.exhausted and p.stamina > 25:
             p.exhausted = False
-        p.running = bool(moving and want_run and not p.exhausted)
+        # running is automatic: you run while you have the breath for it, slow to a walk when it runs low,
+        # and pick the pace back up once you've got some back (walking recovers it slowly)
+        if p.stamina < 15:
+            p.run_ok = False
+        elif p.stamina > 40:
+            p.run_ok = True
+        p.running = bool(moving and want_run and not p.exhausted and getattr(p, "run_ok", True))
         sp = p.speed * (0.55 if self.island.height(p.x, p.y) < 0 else 1.0) * (0.5 if p.slow_t > 0 else 1.0)
         sp *= (RUN_MULT if p.running else 1.0) * self.tired_factor()
         logs = p.count("Big Log")
@@ -2804,9 +2850,9 @@ class Game(ExtrasMixin, FeaturesMixin):
         if getattr(p, "riding", None) is not None:
             p.anim = "idle"                                 # sitting up on its back
         cap = self.stamina_max()
-        if not moving and p.attack_t < 0:                  # catching your breath (slower when hungry)
+        if p.attack_t < 0 and not p.running:               # catching your breath (slower when hungry; slow on the move)
             p.stamina = min(cap, p.stamina + REST_REGEN * (0.4 + 0.6 * p.hunger / 100) * dt *
-                            (1.4 if self.has_trophy("tusk") else 1.0))
+                            (1.4 if self.has_trophy("tusk") else 1.0) * (0.35 if moving else 1.0))
         if p.stamina > cap:                                 # hunger shrinks the tank
             p.stamina = max(cap, p.stamina - 8 * dt)
         if p.attack_t >= 0:
@@ -2914,6 +2960,9 @@ class Game(ExtrasMixin, FeaturesMixin):
                 lift = (e.alt - self.island.ground(e.x, e.y)) * cam.ppu * COS_E
             elif isinstance(e, Animal) and e.sp.flying:
                 lift = e.alt * cam.ppu * COS_E
+            elif isinstance(e, Animal) and getattr(e, "slip_t", 0) > 0:
+                self.draw_slipped(scr, e, fr, sx, sy)
+                continue
             elif isinstance(e, Animal) and getattr(e, "stuck_pit", None) is not None:
                 lift = -0.35 * cam.ppu * COS_E                # down among the stakes
             elif isinstance(e, Player) and self.ride_lift(e):
@@ -3232,11 +3281,11 @@ class Game(ExtrasMixin, FeaturesMixin):
                     [(["Q", "E"], "category"), (["W", "S"], "choose"), (["Enter", "Click"], "craft"),
                      (["C"], "close")])
         if self.pad.active:
-            return [(["L-stick"], "move"), (["L-click"], "run"), (["A"], "act"), (["LB", "RB"], "camera"),
-                    (["B"], "throw"), (["R-click"], "toss food"), (["D-pad up/down"], "weapon"),
+            return [(["L-stick"], "move"), (["A"], "act"), (["LB", "RB"], "camera"),
+                    (["B"], "throw"), (["D-pad up/down"], "weapon"),
                     (["D-pad left/right"], "food"), (["X"], "eat"), (["Y"], "craft"), (["Start"], "menu")]
-        return [(["WASD"], "move"), (["Shift"], "run"), (["Space"], "act"), (["Q", "E"], "camera"),
-                (["R"], "throw"), (["G"], "toss food / torch"), (["1", "2"], "weapon"), (["3", "4"], "food"), (["F"], "eat"),
+        return [(["WASD"], "move"), (["Space"], "act"), (["Q", "E"], "camera"),
+                (["R"], "throw"), (["G"], "toss food"), (["1", "2"], "weapon"), (["3", "4"], "food"), (["F"], "eat"),
                 (["C"], "craft"), (["Esc"], "menu")]
 
     def draw_guide(self):
@@ -3277,6 +3326,10 @@ class Game(ExtrasMixin, FeaturesMixin):
         wname = weapon or "Bare fists"
         if weapon and ITEMS[weapon].get("sticky"):
             detail += "  -  sticky"
+        if weapon == "Torch":
+            detail = "Damage 4  -  throw it burning  x%d" % (p.count("Torch") + (1 if p.torch_time > 0 else 0))
+        if weapon == "Banana":
+            detail = "Damage 1  -  throws peels  x%d" % p.count("Banana Peel")
         if weapon == "Meat Bait":
             meat = self.bait_meat()
             n = sum(p.count(m) for m in self.BAIT_ORDER)
@@ -3303,8 +3356,8 @@ class Game(ExtrasMixin, FeaturesMixin):
                     fdetail = fdetail[:fdetail.rindex(",")] + "..."
             elif "drink" in info:
                 fdetail = "x%d   +%d thirst" % (p.count(food), info["drink"])
-            elif "toss" in info:
-                fdetail = "x%d   toss it burning (G)" % p.count(food)
+            elif info.get("horn"):
+                fdetail = "blow it (%s): calls your tribe" % ("X" if self.pad.active else "F")
             else:
                 fdetail = "x%d   +%d food  +%d hp" % (p.count(food), info["food"], info.get("heal", 0)) + \
                     ("  heals wounds" if info.get("mend") else "")

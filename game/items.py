@@ -35,7 +35,7 @@ ITEMS = {
     "Stone Pick": {"dmg": 11, "reach": 1.3, "held": "caveman_axe", "tool": "mine", "power": 1, "tier": 1},
     "Stone Hammer": {"dmg": 12, "reach": 1.2, "held": "caveman_axe", "tool": "smash", "power": 1, "tier": 1},   # walls and boulders
     "Boomerang": {"dmg": 8, "reach": 1.2, "held": "caveman_boomerang", "throw": 14, "missile": "boomerang"},
-    "Torch": {"light": True, "toss": True},            # select it as a consumable and toss it: a flaming throw
+    "Torch": {"light": True, "dmg": 4, "reach": 1.2, "held": "caveman", "torch_weapon": True},   # in hand, throw it burning
     "Hide Wrap": {"armor": 0.25, "warmth": 0.25}, "Hide Armor": {"armor": 0.5, "warmth": 0.5},
     "Fur Cloak": {"warmth": 0.7}, "Leaf Hat": {"shade": 0.5},
     # animal drops (names from spreadsheets.ods: Dinosaur Parts, Hide, Bones, Feathers)
@@ -102,6 +102,17 @@ ITEMS = {
     "Pot of Water": {"drink": 100, "empty": "Clay Pot"},
     "Stew": {"food": 70, "heal": 35, "mend": 45, "empty": "Clay Pot"},
     "Sling Turret": {"place": "sling_turret"},
+    # tropical fruit: coconut palms on the beaches, banana trees in the jungle
+    "Coconut": {"food": 10, "heal": 5, "empty": "Coconut Shell",        # milk and flesh: food and a good drink
+                "dmg": 5, "reach": 1.1, "held": "caveman_rock", "throw": 6, "missile": "coconut"},   # ...or a bonk
+    "Coconut Shell": {}, "Coconut Armor": {"armor": 0.4, "warmth": 0.05},
+    "Banana": {"food": 14, "heal": 6, "empty": "Banana Peel",
+               "dmg": 1, "reach": 1.1, "held": "caveman", "peel_weapon": True},   # in hand, throw throws a peel
+    "Banana Peel": {},                                                    # thrown down, beasts slip on it
+    # sea shells. fragile: chance of breaking each time it's used (and thrown ones usually break on landing)
+    "Shell Knife": {"dmg": 8, "reach": 1.1, "held": "caveman_knife", "knife": True, "fragile": 0.15},
+    "Shell Horn": {"horn": True},                                         # blown from the consumable slot
+    "Shell Necklace": {"trophy": "shell", "stealth": 0.85},
 }
 # dinosaur eggs: one kind per egg-laying species (eat it, or warm it by a campfire to hatch a baby that follows you)
 EGG_LAYERS = {"raptor": "Raptor Egg", "galli": "Gallimimus Egg", "para": "Parasaur Egg", "pachy": "Pachy Egg",
@@ -116,6 +127,18 @@ TARRABLE = ["Club", "Spiked Club", "Bone Club", "Studded Club", "Claw Club", "Tu
 for _n in TARRABLE:
     ITEMS["Tarred " + _n] = dict(ITEMS[_n], sticky=True, tar_of=_n)
 ITEMS["Tar Arrow"] = {"throw": 16, "missile": "arrow", "sticky": True, "tar_of": "Arrow"}
+
+# Whatever weapon you hold is what you throw. Weapons not made for throwing fly shorter: a spear goes furthest,
+# then rocks, knives, axes (and picks and hammers), and clubs the least far.
+for _n, _p in ITEMS.items():
+    if "dmg" not in _p or "missile" in _p or _p.get("bow") or _p.get("bait"):
+        continue
+    if _p.get("knife"):
+        _p["missile"], _p["throw"] = "knife", round(_p["dmg"] * 0.9)
+    elif _p.get("held") == "caveman_axe":
+        _p["missile"], _p["throw"] = "axe", _p["dmg"]
+    elif _p.get("held") == "caveman_club":
+        _p["missile"], _p["throw"] = "club", _p["dmg"]
 
 for _n, _p in ITEMS.items():
     _p.setdefault("sprite", _p.get("place") or "item_" + _n.lower().replace(" ", "_").replace("-", "_"))
@@ -140,7 +163,15 @@ MISSILE["torch"] = {"range": 8, "speed": 12, "cooldown": 0.7, "launcher": None, 
                     "boosted": {"range": 8, "speed": 12, "cooldown": 0.7, "dmg": 1.0}}
 MISSILE["arrow"] = {"range": 20, "speed": 30, "cooldown": 0.6, "launcher": None, "held": "caveman_bow",
                     "boosted": {"range": 20, "speed": 30, "cooldown": 0.6, "dmg": 1.0}}
-LURE_FRUIT = ("Red Fruit", "Red Berry")          # tossed fruit draws in timid herbivores
+MISSILE["coconut"] = {"range": 8, "speed": 13, "cooldown": 0.8, "launcher": None, "held": "caveman_rock",
+                      "boosted": {"range": 8, "speed": 13, "cooldown": 0.8, "dmg": 1.0}}
+MISSILE["knife"] = {"range": 8, "speed": 15, "cooldown": 0.7, "launcher": None, "held": "caveman_knife",
+                    "boosted": {"range": 8, "speed": 15, "cooldown": 0.7, "dmg": 1.0}}
+MISSILE["axe"] = {"range": 7, "speed": 13, "cooldown": 0.95, "launcher": None, "held": "caveman_axe",
+                  "boosted": {"range": 7, "speed": 13, "cooldown": 0.95, "dmg": 1.0}}
+MISSILE["club"] = {"range": 5, "speed": 11, "cooldown": 1.0, "launcher": None, "held": "caveman_club",
+                   "boosted": {"range": 5, "speed": 11, "cooldown": 1.0, "dmg": 1.0}}
+LURE_FRUIT = ("Red Fruit", "Red Berry", "Banana")          # tossed fruit draws in timid herbivores
 ROCK_ORDER = ["Hard Rock", "Sharp Rock", "Flat Rock"]   # which rock gets thrown when you're not holding one
 
 

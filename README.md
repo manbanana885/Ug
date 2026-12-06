@@ -29,7 +29,7 @@ touch files you've changed: commit or stash them first). Otherwise it downloads 
 over the folder, noting the version in `.ug_version`. Your `settings.json` is always kept.
 
 ## Animals
-28 species - dinosaurs and paleolithic beasts - live on the island, each with its own model, stats and
+29 species - dinosaurs, paleolithic beasts and a few odd island creatures - live on the island, each with its own model, stats and
 habits. All of their numbers come from **`data/animals.csv`** (edit it to rebalance).
 * **Carnivores** hunt, much more at night; the 9-10 aggression ones (Utahraptor, T. rex) track you from far
   away. By day the night hunters doze and only snap if you walk right up to them.
@@ -65,10 +65,10 @@ habits. All of their numbers come from **`data/animals.csv`** (edit it to rebala
 Every island mixes several kinds of land, picked by how wet and how cool each part is:
 * **Grassland** - open plains of tall grass (dry grass burns fast: a thrown torch sets whole fields alight).
 * **Forest** - broadleaf trees and bushes, vines, sticks and berries.
-* **Jungle** - the wettest lowlands: palms and trees, thick undergrowth, lots of vines, big leaves and fruit.
+* **Jungle** - the wettest lowlands: palms, banana trees and other trees, thick undergrowth, lots of vines, big leaves and fruit.
 * **Evergreen forest** - pines on the cool high ground: big logs, tree resin, sticks; wolves, bears, elk and boar.
 * **Rock quarry** - boulders and stone on the peaks, with **caves** hollowed into it (see Island extras).
-* **Beach** - palms and shells.
+* **Beach** - palms, coconut palms, shells and hermit crabs.
 
 and rolls some of these: **desert** (with palm-
 ringed **oases**), a **volcano** (basalt slopes, a smoking crater of deadly lava), **tar pits** (sticky pools
@@ -99,15 +99,26 @@ spot you from twice as far and bite more often.
 * Raptors won't come near a **Campfire** - camp by one and they prowl at the edge of the light.
 
 ## Throwing
-Spears and rocks (Sharp, Hard, Flat) can be thrown. Rocks can also be held as a weapon.
-A thrown item leaves your bag, flies in an arc (snapping onto a raptor roughly in front of you) and
-becomes a pickup where it lands: on a raptor, a tree, a boulder or the ground. A **spear that hits a
+**Whatever weapon you're holding is what you throw** (empty-handed, you throw a rock from your bag; a bow
+shoots its arrows instead). How far it flies depends on what it is:
+
+| Weapon | Range |
+|---|---|
+| Spears | 10 m (17 m with an Atlatl) |
+| Rocks | 9 m (15 m with a Sling) |
+| Knives | 8 m |
+| Axes, picks, hammers | 7 m |
+| Clubs and maces | 5 m |
+
+A thrown item leaves your bag, flies in an arc (snapping onto a beast roughly in front of you) and becomes a
+pickup where it lands: on a beast, a tree, a boulder or the ground. Go and get it back! A **spear that hits a
 boulder breaks into a Long Stick**. Anything that lands in deep water is lost.
 Carry a **Sling** (rocks) or an **Atlatl** (spears) to throw further, harder and faster.
 
 ## Stamina
-Running (Shift / left-stick click), attacking, throwing and especially chopping trees or breaking boulders
-use stamina - and every bit of effort makes you hungrier. Stand still to get your breath back; sleeping fills
+**Running is automatic**: you run whenever you move and have the breath for it, slow to a walk when stamina
+drops below 15, and pick the pace back up once it's over 40 (walking recovers it slowly, standing still much
+faster). Running, attacking, throwing and especially chopping trees or breaking boulders use stamina - and every bit of effort makes you hungrier. Stand still to get your breath back; sleeping fills
 it up. Below 30 stamina you slow down (to 60% when empty), swings get slower, and if you run it dry you
 can't run again until it recovers. Hunger shrinks the stamina bar (the shaded end) and slows recovery.
 
@@ -117,7 +128,7 @@ can't run again until it recovers. Hunger shrinks the stamina bar (the shaded en
 * **Bare hands hurt:** punching trees, rocks or walls with nothing in hand costs a little health.
 * **Boomerang** (a Strong Stick): throw it (R / B) and it curves out ~11 m and comes back, hitting every
   animal along the way. Walk into it to catch it; if it hits a tree or rock it drops.
-* **Toss food** (G / right-stick click) throws your selected consumable: tossed **meat** draws hungry or hostile
+* **Toss food** (G) throws your selected consumable: tossed **meat** draws hungry or hostile
   predators off you - they stop to eat it and are lazy for a while afterwards - and **fruit / berries** draw in
   timid herbivores. Beasts you've just been hitting ignore it.
 * **Grass Hut** (10 Dry Grass, 6 Strong Sticks, 4 Vines): a round thatched hut you can walk into. Sleep in it at
@@ -179,7 +190,8 @@ Lash bone onto a regular tool or weapon to upgrade it (the old one is used up):
 ## Survival extras
 * **Thirst:** a second bar beside Hunger. It drains faster in the heat and kills slowly at zero. Press Space
   at a **spring** (little stone pools scattered over every island, one near where you land), a lake or an oasis
-  pool to drink. Sea water is salty and makes it worse. Rain tops you up a little; fruit is juicy (+10).
+  pool to drink. Sea water is salty and makes it worse. Rain tops you up a little; fruit is juicy (+10),
+  coconuts very (+30); each piece of meat you eat makes you a little thirstier (-5).
   A **Water Skin** (Small Hide + Vine) fills when you drink and is drunk later like food (F / X).
 * **Food spoils:** Raw Meat in the bag rots one piece every ~2 minutes (Cooked Meat ~5; faster in the heat),
   and raw meat lying on the ground rots too. **Rotten Meat** makes you sick, but predators love it as a lure.
@@ -214,7 +226,8 @@ Lash bone onto a regular tool or weapon to upgrade it (the old one is used up):
   for 4-6 s; big ones shrug it off sooner.
 * **Tar Spear** (Wooden Spear + 2 Tar): whatever it hits (stabbed or thrown) is stuck at half speed for a while.
   Scoop **Tar** with Space at the tar pits.
-* **Flaming torch:** select a Torch as your consumable and toss it (G / right-stick click). It scares every beast
+* **Flaming torch:** a Torch goes in the weapon slot (4 damage as a club). Throw it (R / B) and it flies
+  burning - the lit one in your hand at night, otherwise a fresh one. It scares every beast
   nearby into running and sets dry things alight. **Fire spreads** through grass, bushes, trees, huts and walls,
   much faster in hot, dry places and hardly at all in rain or snow. It burns anything standing in it, you included.
   Animals keep away from wildfires like campfires.
@@ -306,6 +319,30 @@ Lash bone onto a regular tool or weapon to upgrade it (the old one is used up):
 * **Sling Turret** (3 Strong Sticks, 2 Bendy Sticks, 4 Vines, Small Hide; Traps tab, built from the CONSUMABLE slot):
   load it with rocks (Space; up to 12) and it slings them at any predator or angry beast within 14 m.
 
+## Coconuts and bananas
+- **Coconut palms** grow on the beaches. Shake one (act) or hit it with anything thrown and coconuts drop;
+  they grow back after a few minutes. A coconut feeds you and quenches a lot of thirst, and leaves a
+  **Coconut Shell**. 4 shells and 2 vines make **Coconut Armor** (blocks 40% of damage, and it's cool to wear).
+  Coconuts also go in the weapon slot: 5 damage as a bonk, or throw one (6 damage, 8 m).
+- **Banana trees** grow in the jungle: pick a bunch, come back later for more (an axe fells an empty one for Big Leaves).
+  Bananas also lure timid herbivores when tossed.
+- **Banana peels**: eating a banana leaves its peel. Hold a Banana as your weapon (it does all of 1 damage)
+  and the throw button (R / B) tosses a peel down. Any beast that walks over it **slips and falls
+  flat** for a few seconds (big ones longer, and they land harder), and can't attack while it's down.
+  The peel is squashed flat by the fall. Toss one in front of a charging raptor.
+
+## Sea shells
+Spiral Shells wash up on every beach - and some of them are **hermit crabs**. Tucked into its shell a crab looks
+just like any other shell; come close and out pop the legs and it scuttles off. Run it down (or throw something)
+for a Raw Fish and a shell.
+* **Shell Knife** (Shell, Short Stick, Vine): a quick beach blade, a bit weaker than stone. Shell tools are
+  **fragile**: each hit or harvest has a 15% chance to shatter it, and a thrown one usually breaks where it lands.
+* **Shell Horn** (2 Shells, Sharp Rock): pick it as your consumable and blow it (F / X). Your pets and tribe
+  members drop what they're doing and come running (from up to 90 m), plant-eaters nearby scatter, and blown
+  beside a spirit totem whose blessing is spent, it wakes the totem for one more quest. It isn't used up.
+* **Shell Necklace** (5 Shells, Vine): carry it and beasts notice you a little later; the other tribe warms to
+  you twice as fast when you trade, and never sends thieves after you.
+
 ## Health and wounds
 Raptor hits cost health, and **half of each hit is also a wound** that lowers your max health
 (the striped red end of the health bar). Health doesn't come back on its own:
@@ -355,14 +392,13 @@ like a ragdoll: you tumble through the air, bounce, and lie flat for a moment be
 | Key | |
 |---|---|
 | WASD / arrows | move (relative to the screen) |
-| Shift (hold) | run |
 | Space | context action: attack, shake/chop trees, pick berries, mine boulders, use fire / lean-to / raft |
 | Q / E | turn the camera 45 degrees (smoothly; tap repeatedly to keep turning) |
 | C / Tab | crafting menu: Q/E (or A/D) switch category, W/S choose, Enter or click to craft |
 | 1 / 2 or mouse wheel | previous / next weapon |
 | 3 / 4 | previous / next consumable |
 | F | use the selected consumable |
-| R or right-click | throw the held spear / rock / boomerang (or a rock from your bag) |
+| R or right-click | throw whatever weapon you hold (empty-handed: a rock from your bag) |
 | G | toss your selected food (a lure) |
 | F11 or Alt+Enter | fullscreen on/off |
 | M | music on/off (sound effects: in the pause menu) |
@@ -373,8 +409,7 @@ like a ragdoll: you tumble through the air, bounce, and lie flat for a moment be
 Plug in any time (wired or Bluetooth; anything SDL recognises as a game controller works).
 | Button | |
 |---|---|
-| Left stick | move (any direction); scroll menus |
-| Left-stick click | run (until you let go of the stick) |
+| Left stick | move (any direction; you run automatically while you have stamina); scroll menus |
 | A / RT | act / attack; confirm |
 | B or LT | throw (in menus: back) |
 | X | use the selected consumable |
@@ -455,6 +490,7 @@ game/features.py   fishing, seasons, caves, quicksand, riding, eggs, migrations,
 game/pad.py        controllers -> per-player key actions (extra controllers drop in as new players)
 game/net.py        net plumbing (framing, LAN discovery, joining, game-name proofs; adapted from Skulls & Stuff)
 game/netplay.py    NetHost / NetClient: snapshots, prediction, commands
+game/tropics.py    coconut palms, banana trees, banana peels (slipping beasts), shell horn, fragile shell tools
 game/menus.py      title screen, join screen and update screen
 game/updater.py    "Update game": fetches the newest version from GitHub (git pull or zip)
 game/audio.py      music player (title, day / night rotation, battle, jingles) and sound effects
@@ -469,6 +505,7 @@ blender/biomes.py     desert / volcano / tar pit / graveyard props, Fur Cloak, L
 blender/extras.py     drying rack, gate, painting rock, totem, spring, and the extras' item icons
 blender/metals.py     ore rocks, copper / iron gear, smelter, tarred weapons
 blender/features.py   cave bat, dino nest, sling turret, spirit totem, fish / egg / clay / pottery icons
+blender/tropics.py    coconut palm, banana tree, hermit crab, coconut / banana / shell item icons
 game/weather.py    per-biome weather odds and rolling
 ```
 `Ugg.py` is the original top-down prototype, left untouched.

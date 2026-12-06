@@ -455,7 +455,7 @@ class FeaturesMixin:
             return
         self.bolt_t = random.uniform(14, 40)
         q = random.choice(wet)
-        tall = [pr for pr in self.props_near(q.x, q.y, 24) if pr.kind in ("tree", "pine", "palm", "dead_tree") and
+        tall = [pr for pr in self.props_near(q.x, q.y, 24) if pr.kind in ("tree", "pine", "palm", "dead_tree", "coconut_palm") and
                 not pr.burning and 6 < math.hypot(pr.x - q.x, pr.y - q.y) < 24]
         if tall and random.random() < 0.75:
             pr = random.choice(tall)
@@ -472,7 +472,7 @@ class FeaturesMixin:
         self.sfx.play("thunder", 1.0)
         self.ignite(x, y, 1.4)
         for pr in self.props_near(x, y, 2):
-            if pr.kind in ("tree", "pine", "palm", "dead_tree") and math.hypot(pr.x - x, pr.y - y) < 1.5 and not pr.burning:
+            if pr.kind in ("tree", "pine", "palm", "dead_tree", "coconut_palm", "banana_tree") and math.hypot(pr.x - x, pr.y - y) < 1.5 and not pr.burning:
                 self.set_alight(pr)
         src = type("Bolt", (), {"x": x, "y": y, "name": "a bolt of lightning"})()
         for q in self.players:
@@ -1242,7 +1242,7 @@ class FeaturesMixin:
             return True
         if getattr(a, "owner", None) is not None:
             self.grow_pet(a, dt)
-            if getattr(a.sp, "rival", False) and self.helper_update(a, dt):
+            if getattr(a.sp, "rival", False) and getattr(a, "called_t", 0) <= 0 and self.helper_update(a, dt):
                 return True
             return False
         if getattr(a, "stranded", False):

@@ -37,7 +37,7 @@ SOUNDS = {
     "bronto": ("bellow", "bellow", "bellow"), "mammoth": ("trumpet", "trumpet", "trumpet"), "rhino": ("bellow", "squeal", "bellow"),
     "sloth": ("bellow", "bellow", "bellow"), "glypto": ("bellow", "bellow", "bellow"), "elk": ("bellow", "bellow", "bellow"),
     "boar": ("squeal", "squeal", "squeal"), "beaver": ("chirp", "chirp", "chirp"), "dodo": ("honk", "honk", "honk"),
-    "bat": ("squeak", "squeak", "squeak"),
+    "bat": ("squeak", "squeak", "squeak"), "hermit_crab": ("click", "click", "click"),
 }
 
 

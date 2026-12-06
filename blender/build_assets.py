@@ -24,7 +24,7 @@ import sys
 import json
 import random
 import zlib
-from mathutils import Vector, Euler
+from mathutils import Vector, Euler, Matrix
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
@@ -317,13 +317,15 @@ def prop_spear(p):
 
 
 def prop_axe(p, pick=False):
-    limb("axe_shaft", (-0.05, 0, 0), (0.6, 0, 0), 0.03, 0.03, M["wood"], p, segs=6)
+    limb("axe_shaft", (-0.05, 0, 0), (0.66, 0, 0), 0.03, 0.03, M["wood"], p, segs=6)
     if pick:
         limb("pick_a", (0.58, 0, 0), (0.58, 0, 0.24), 0.05, 0.008, M["flint"], p, segs=5)
         limb("pick_b", (0.58, 0, 0), (0.58, 0, -0.2), 0.05, 0.012, M["flint"], p, segs=5)
+        limb("axe_wrap", (0.5, 0, 0), (0.64, 0, 0), 0.045, 0.045, M["vine"], p, segs=6)
     else:
-        rock("axe_head", 0.11, (0.58, 0, 0.08), M["flint"], p, scale=(0.6, 0.4, 1.3), jag=0.12)
-    limb("axe_wrap", (0.5, 0, 0), (0.64, 0, 0), 0.045, 0.045, M["vine"], p, segs=6)
+        # the stone sits square across the top of the haft, the haft poking through it, lashed just below
+        rock("axe_head", 0.11, (0.58, 0, 0.0), M["flint"], p, scale=(0.55, 0.38, 1.25), jag=0.1)
+        limb("axe_wrap", (0.45, 0, 0), (0.52, 0, 0), 0.042, 0.042, M["vine"], p, segs=6)
 
 
 def prop_knife(p, bone=False):
@@ -1024,11 +1026,11 @@ CHAR_ANIMS = {"idle": 1, "walk": 4, "attack": 3}
 THROW_ANIMS = {"idle": 1, "walk": 4, "attack": 3, "throw": 3}   # the variants that can throw what they hold
 ASSETS = {
     "caveman": (lambda: build_caveman(None), CHAR_ANIMS, (128, 160), 0.8),
-    "caveman_club": (lambda: build_caveman("club"), CHAR_ANIMS, (160, 176), 0.9),
+    "caveman_club": (lambda: build_caveman("club"), THROW_ANIMS, (160, 176), 0.9),
     "caveman_spear": (lambda: build_caveman("spear"), THROW_ANIMS, (192, 192), 0.9),
     "caveman_rock": (lambda: build_caveman("rock"), THROW_ANIMS, (160, 176), 0.9),
-    "caveman_axe": (lambda: build_caveman("axe"), CHAR_ANIMS, (160, 176), 0.9),
-    "caveman_knife": (lambda: build_caveman("knife"), CHAR_ANIMS, (160, 176), 0.9),
+    "caveman_axe": (lambda: build_caveman("axe"), THROW_ANIMS, (160, 176), 0.9),
+    "caveman_knife": (lambda: build_caveman("knife"), THROW_ANIMS, (160, 176), 0.9),
     "caveman_boomerang": (lambda: build_caveman("boomerang"), THROW_ANIMS, (160, 176), 0.9),
     "caveman_bow": (lambda: build_caveman("bow"), THROW_ANIMS, (176, 192), 0.9),
     "caveman_meat": (lambda: build_caveman("meat"), THROW_ANIMS, (160, 176), 0.9),
@@ -1053,10 +1055,10 @@ for _look in LOOKS:
     _res = 1.1 if LOOKS[_look]["scale"] > 1.05 else 1.0
     ASSETS["caveman_" + _look] = ((lambda l=_look: build_caveman(None, l)), CHAR_ANIMS,
                                   (int(128 * _res) // 8 * 8, int(160 * _res) // 8 * 8), 0.8)
-    for _prop, _anims, _r in (("club", CHAR_ANIMS, (160, 176)), ("spear", THROW_ANIMS, (192, 192)),
-                              ("rock", THROW_ANIMS, (160, 176)), ("axe", CHAR_ANIMS, (160, 176)),
+    for _prop, _anims, _r in (("club", THROW_ANIMS, (160, 176)), ("spear", THROW_ANIMS, (192, 192)),
+                              ("rock", THROW_ANIMS, (160, 176)), ("axe", THROW_ANIMS, (160, 176)),
                               ("boomerang", THROW_ANIMS, (160, 176)), ("bow", THROW_ANIMS, (176, 192)),
-                              ("meat", THROW_ANIMS, (160, 176)), ("knife", CHAR_ANIMS, (160, 176))):
+                              ("meat", THROW_ANIMS, (160, 176)), ("knife", THROW_ANIMS, (160, 176))):
         ASSETS["caveman_%s_%s" % (_look, _prop)] = ((lambda l=_look, pr=_prop: build_caveman(pr, l)), _anims,
                                                      (int(_r[0] * _res) // 8 * 8, int(_r[1] * _res) // 8 * 8), 0.9)
 for _it in ITEMS:
@@ -1065,8 +1067,10 @@ for _it in ITEMS:
 
 
 # ---------------------------------------------------------------- rendering
-def render_asset(name):
+def render_asset(name, only_anim=None):
     builder, anims, res, tz = ASSETS[name][:4]
+    if only_anim:                                    # "name:anim" on the command line: just that animation
+        anims = {only_anim: anims[only_anim]}
     density = ASSETS[name][4] if len(ASSETS[name]) > 4 else 1
     RNG.seed(zlib.crc32(name.encode()))
     for c in scene.collection.children:
@@ -1101,15 +1105,16 @@ def main():
     mpath = os.path.join(OUT, "manifest.json")
     names = []
     for a in (ONLY or list(ASSETS.keys())):
+        a, _, only = a.partition(":")                # e.g. caveman_axe*:throw renders only the throw frames
         if a.endswith("*"):
-            names += [n for n in ASSETS if n.startswith(a[:-1])]
+            names += [(n, only) for n in ASSETS if n.startswith(a[:-1])]
         elif a in ASSETS:
-            names.append(a)
+            names.append((a, only))
         else:
             print("!! unknown asset", a)
-    for n in names:
-        print("=== rendering", n)
-        entry = render_asset(n)
+    for n, only in names:
+        print("=== rendering", n, only or "")
+        entry = render_asset(n, only or None)
         manifest = {}
         try:   # re-read before writing so parallel Blender runs don't clobber each other
             with open(mpath) as fh:
@@ -1119,6 +1124,8 @@ def main():
         if manifest.get("_meta", {}).get("ppu") != PPU:
             manifest = {}
         manifest["_meta"] = {"ppu": PPU, "elevation": 45, "dirs": DIRS}
+        if only and n in manifest:                   # keep the other animations already rendered
+            entry["anims"] = dict(manifest[n]["anims"], **entry["anims"])
         manifest[n] = entry
         with open(mpath, "w") as fh:
             json.dump(manifest, fh, indent=1)
@@ -1131,4 +1138,5 @@ exec(open(os.path.join(HERE, "biomes.py"), encoding="utf-8").read())
 exec(open(os.path.join(HERE, "extras.py"), encoding="utf-8").read())
 exec(open(os.path.join(HERE, "metals.py"), encoding="utf-8").read())
 exec(open(os.path.join(HERE, "features.py"), encoding="utf-8").read())
+exec(open(os.path.join(HERE, "tropics.py"), encoding="utf-8").read())
 main()

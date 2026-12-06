@@ -226,6 +226,17 @@ def build_extra():
         c = decay(sweep(f0, f1, 0.05), 0.02)
         write("squeak_%d" % i, mix((c, 0), (c * 0.7, 0.07), (c * 0.5, 0.13)), 0.45)
     write("plop", mix((decay(sweep(500, 1400, 0.12), 0.05), 0), (decay(highpass(n(0.2), 2000), 0.03) * 0.3, 0.02)), 0.6)
+    # conch horn: a breathy low note that swells and fades, with a little wobble
+    th = t_(1.6)
+    env = np.minimum(1.0, th / 0.25) * np.exp(-np.maximum(0, th - 0.9) / 0.35)
+    f = 196 * (1 + 0.006 * np.sin(2 * np.pi * 5 * th))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    tone = np.sin(ph) + 0.5 * np.sin(2 * ph) + 0.25 * np.sin(3 * ph) + 0.12 * np.sin(4 * ph)
+    breath = lowpass(n(1.6), 900) * 0.15
+    write("horn", (tone + breath) * env, 0.8)
+    for i, pitch in enumerate((3200, 2600), 1):                         # hermit crab clicks
+        c = decay(highpass(n(0.03), pitch), 0.004)
+        write("click_%d" % i, mix((c, 0), (c * 0.8, 0.05), (c * 0.6, 0.09)), 0.5)
     print("extra sfx written")
 
 

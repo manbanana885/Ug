@@ -217,7 +217,7 @@ class NetHost:
                 animals.append([a.net_id, a.sp.id, r2(a.x), r2(a.y), r2(a.facing), a.anim, r2(a.anim_t), r2(a.attack_t),
                                 a.calf, r2(a.flash), r2(a.alt),
                                 [r2(a.scale), getattr(a, "title", "") or "", getattr(a, "boss", False),
-                                 r2(a.health / max(1.0, a.max_health))]])
+                                 r2(a.health / max(1.0, a.max_health)), r2(getattr(a, "slip_t", 0))]])
         snap = {"t": r2(g.time), "st": g.state, "end": r2(g.end_t), "sh": r2(g.shake), "ack": gu.last_seq, "you": you,
                 "pl": players, "an": animals,
                 "pk": [[k.item, r2(k.x), r2(k.y), r2(k.facing), r2(k.pop)] for k in g.pickups if near(k)],
@@ -387,7 +387,10 @@ class NetClient:
             a.target = (x, yy)
             a.facing, a.anim, a.anim_t, a.attack_t, a.flash, a.alt = facing, anim, anim_t, attack_t, flash, alt
             if more:
-                a.scale, a.title, a.boss, a.hp_frac = more[0]
+                a.scale, a.title, a.boss, a.hp_frac, slip = (list(more[0]) + [0])[:5]
+                if slip > 0 and getattr(a, "slip_t", 0) <= 0:          # just fell: remember how long for the topple
+                    a.slip_total, a.slip_side = slip, 1 if nid % 2 else -1
+                a.slip_t = slip
             g.sprites.warm(sp.asset, a.scale)
         for nid in [k for k in self.beasts if k not in seen]:
             del self.beasts[nid]

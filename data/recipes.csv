@@ -16,6 +16,7 @@ Weapons,Horn Spear,1,Horn:1;Long Stick:1;Vine:2,throwable
 Weapons,Claw Knife,1,Claw:2;Short Stick:1;Vine:1,
 Weapons,Tooth Knife,1,Giant Tooth:1;Short Stick:1;Vine:1,
 Tools,Stone Knife,1,Sharp Rock:1;Short Stick:1;Vine:1,
+Tools,Shell Knife,1,Spiral Shell:1;Short Stick:1;Vine:1,a beach blade - quick to make but shatters easily
 Tools,Stone Axe,1,Sharp Rock:1;Strong Stick:1;Vine:2,chops trees
 Tools,Stone Pick,1,Sharp Rock:1;Strong Stick:1;Vine:2,breaks boulders
 Tools,Stone Hammer,1,Hard Rock:1;Short Stick:1;Vine:1,breaks walls and boulders
@@ -36,6 +37,7 @@ Clothing & Armor,Feather Hat,1,Long Feather:4;Colorful Feather:2;Vine:2,animals 
 Clothing & Armor,Fur Cloak,1,Big Hide:1;Thick Hide:1;Vine:2,warmest: keeps out cold and wet
 Clothing & Armor,Leaf Hat,1,Big Leaf:4;Vine:1,shade: halves the heat
 Clothing & Armor,Grass Skirt,1,Dry Grass:8;Vine:2,breezy: keeps off some of the heat
+Clothing & Armor,Coconut Armor,1,Coconut Shell:4;Vine:2,coconut half-shells laced together - light and cool
 Other,Wooden Raft,1,Big Log:5;Vine:8,placed on a beach; escape the island
 Weapons,Bow,1,Bendy Stick:2;Vine:1,hold it to shoot arrows (throw button) - long range
 Weapons,Arrow,3,Short Stick:2;Sharp Rock:1,shot from a Bow; often found again where they land
@@ -48,8 +50,10 @@ Shelter & Storage,Gate,1,Big Log:2;Strong Stick:2;Vine:3,placed; a wall that cav
 Trophies,Fang Necklace,1,Sharp Tooth:3;Vine:1,carry it: predators are warier of you
 Trophies,Claw Necklace,1,Big Claw:2;Vine:1,carry it: hit 20% harder
 Trophies,Tusk Charm,1,Tusk:1;Vine:1,carry it: get your breath back faster and run longer
+Trophies,Shell Necklace,1,Spiral Shell:5;Vine:1,carry it: beasts notice you a bit later; the other tribe warms to you twice as fast and never steals from you
 Other,Painting Rock,1,Flat Rock:3;Red Berry:4;Small Bone:1,placed; paint the beasts you've killed - each kind makes the tribe hit harder
 Other,Big Raft,1,Big Log:8;Vine:12;Big Hide:2,placed on a beach; choose your next island and arrive rested
+Other,Shell Horn,1,Spiral Shell:2;Sharp Rock:1,blow it from the consumable slot: calls your pets and tribe and scatters plant-eaters
 Weapons,Studded Club,1,Club:1;Small Bone:3;Vine:1,upgrade: a Club studded with bone
 Weapons,Bone-Tipped Spear,1,Wooden Spear:1;Sharp Bone:1;Vine:1,upgrade: a Wooden Spear with a bone point - throwable
 Weapons,Serrated Knife,1,Stone Knife:1;Sharp Bone:2;Vine:1,upgrade: a Stone Knife edged with bone teeth
