@@ -253,12 +253,12 @@ def title_music(toggle=False):
 
 
 def title_screen(screen, sprites, message=None):
-    """Returns 'play', 'host', 'join' or 'quit'."""
+    """Returns 'play', 'host', 'join', 'update' or 'quit'."""
     fonts = Fonts()
     clock = pygame.time.Clock()
     open_controllers()
     items = [("play", "Play"), ("host", "Host net game"), ("join", "Join net game"),
-             ("quit", "Quit")]
+             ("update", "Update game"), ("quit", "Quit")]
     sel = 0
     t = 0.0
     sprites.set_snow(False)                       # (a Winter Wonderland game may have left the trees snowy)
@@ -290,9 +290,86 @@ def title_screen(screen, sprites, message=None):
         text(screen, "In a game, more players can join any time: press START on another controller",
              (WIDTH / 2, 260 + len(items) * 58 + 4), fonts.small, GREY, center=True)
         if message:
-            text(screen, message, (WIDTH / 2, 520), fonts.font, RED, center=True)
+            text(screen, message, (WIDTH / 2, 260 + len(items) * 58 + 34), fonts.font, RED, center=True)
         text(screen, "Arrows / D-pad choose    Enter / A select    F11 fullscreen    M music", (WIDTH / 2, HEIGHT - 12), fonts.small, GREY, center=True)
         pygame.display.flip()
+
+
+def update_screen(screen, sprites):
+    """Check GitHub for a newer version and install it. Restarts the game after updating; otherwise returns."""
+    from .updater import Updater, restart
+    fonts = Fonts()
+    clock = pygame.time.Clock()
+    up = Updater()
+    t = 0.0
+    done_at = None
+    while True:
+        t += clock.tick(FPS) / 1000.0
+        if up.state in ("downloading", "installing", "done"):
+            pygame.mixer.music.stop()                  # (the playing track's file may need replacing)
+            pygame.mixer.music.unload()
+        else:
+            title_music()
+        if up.state == "available":
+            items = [("install", "Download and install"), ("back", "Back")]
+        elif up.state in ("downloading", "installing", "done"):
+            items = []
+        else:
+            items = [("back", "Back")]
+        sel = getattr(update_screen, "_sel", 0) % max(1, len(items))
+        for ev in pygame.event.get():
+            if common_events(ev):
+                continue
+            k = nav_key(ev)
+            choice = None
+            if k == "up" and items:
+                sel = (sel - 1) % len(items)
+            elif k == "down" and items:
+                sel = (sel + 1) % len(items)
+            elif k == "ok" and items:
+                choice = items[sel][0]
+            elif k == "back" and up.state not in ("downloading", "installing", "done"):
+                choice = "back"
+            elif ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN) and items:
+                for i, r in enumerate(menu_list(screen, fonts, [l for _, l in items], sel, 400)):
+                    if r.collidepoint(ev.pos):
+                        sel = i
+                        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                            choice = items[i][0]
+            if choice == "back":
+                update_screen._sel = 0
+                return
+            if choice == "install":
+                up.install()
+        update_screen._sel = sel
+        backdrop(screen, sprites, fonts, t)
+        box = pygame.Rect(WIDTH / 2 - 330, 248, 660, 136)
+        panel = pygame.Surface(box.size, pygame.SRCALPHA)
+        pygame.draw.rect(panel, (*PANEL, 225), panel.get_rect(), border_radius=10)
+        screen.blit(panel, box)
+        pygame.draw.rect(screen, GOLD, box, 2, border_radius=10)
+        text(screen, "Update", (WIDTH / 2, box.y + 24), fonts.big, GOLD, center=True)
+        dots = "." * (int(t * 3) % 4) if up.state in ("checking", "downloading", "installing") else ""
+        col = RED if up.state == "error" else WHITE
+        text(screen, up.status.rstrip(".") + (dots or ("." if up.status.endswith(".") else "")), (WIDTH / 2, box.y + 64), fonts.font, col, center=True)
+        if up.detail:
+            from .ui import wrap
+            line = wrap(up.detail, fonts.small, box.w - 40)[0]
+            text(screen, line, (WIDTH / 2, box.y + 92), fonts.small, GREY, center=True)
+        if up.progress is not None and up.state in ("downloading", "installing"):
+            bar = pygame.Rect(box.x + 40, box.bottom - 22, box.w - 80, 10)
+            pygame.draw.rect(screen, (20, 15, 10), bar, border_radius=5)
+            pygame.draw.rect(screen, GOLD, (bar.x, bar.y, int(bar.w * up.progress), bar.h), border_radius=5)
+        menu_list(screen, fonts, [l for _, l in items], sel, 400)
+        if up.state in ("downloading", "installing"):
+            text(screen, "Please don't close the game while it updates", (WIDTH / 2, 420), fonts.small, GREY, center=True)
+        else:
+            text(screen, "Gets the newest Ug from GitHub. Your settings are kept.", (WIDTH / 2, HEIGHT - 12), fonts.small, GREY, center=True)
+        pygame.display.flip()
+        if up.state == "done":
+            done_at = done_at or t
+            if t - done_at > 1.5:
+                restart()
 
 
 def join_screen(screen, sprites):

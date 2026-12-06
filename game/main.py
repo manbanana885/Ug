@@ -66,7 +66,7 @@ def main():
     pygame.display.set_caption(TITLE)
     from .sprites import SpriteBank
     from .game import Game
-    from .menus import title_screen, join_screen
+    from .menus import title_screen, join_screen, update_screen
     from .netplay import NetHost, NetClient
     try:
         from pygame._sdl2 import controller
@@ -80,6 +80,9 @@ def main():
         message = None
         if choice == "quit":
             break
+        if choice == "update":
+            update_screen(screen, sprites)
+            continue
         if choice == "join":
             picked = join_screen(screen, sprites)
             if not picked:

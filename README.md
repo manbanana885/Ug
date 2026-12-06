@@ -23,6 +23,11 @@ Island sizes vary: each one rolls a size from about 70% to 100% of the map, and 
 
 `run_game.bat` (or `python -m game.main`). Needs Python with `pygame-ce` and `numpy`.
 
+**Updating:** choose **Update game** on the title screen. It asks GitHub whether there's a newer version and,
+if you say so, installs it and restarts the game. If your game folder is a git clone it uses git (and won't
+touch files you've changed: commit or stash them first). Otherwise it downloads the newest zip and unpacks it
+over the folder, noting the version in `.ug_version`. Your `settings.json` is always kept.
+
 ## Animals
 28 species - dinosaurs and paleolithic beasts - live on the island, each with its own model, stats and
 habits. All of their numbers come from **`data/animals.csv`** (edit it to rebalance).
@@ -450,7 +455,8 @@ game/features.py   fishing, seasons, caves, quicksand, riding, eggs, migrations,
 game/pad.py        controllers -> per-player key actions (extra controllers drop in as new players)
 game/net.py        net plumbing (framing, LAN discovery, joining, game-name proofs; adapted from Skulls & Stuff)
 game/netplay.py    NetHost / NetClient: snapshots, prediction, commands
-game/menus.py      title screen and join screen
+game/menus.py      title screen, join screen and update screen
+game/updater.py    "Update game": fetches the newest version from GitHub (git pull or zip)
 game/audio.py      music player (title, day / night rotation, battle, jingles) and sound effects
 game/settings.py   saved preferences (fullscreen, music)
 tools/build_music.py  synthesises the music

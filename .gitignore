@@ -7,3 +7,4 @@ settings.json
 
 # Blender backups
 *.blend1
+.ug_version
