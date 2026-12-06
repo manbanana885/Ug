@@ -31,7 +31,7 @@ class Frame:
         return self._flash
 
 
-SNOWY = ("tree_", "palm_", "bush", "berry_bush", "grass", "dead_tree_", "boulder_", "basalt_", "stump", "lean_to",
+SNOWY = ("tree_", "pine_", "palm_", "bush", "berry_bush", "grass", "dead_tree_", "boulder_", "basalt_", "stump", "lean_to",
          "grass_hut", "desert_shrub", "wall", "gate", "drying_rack", "mammoth_skull", "ribcage", "bone_pile")
 
 

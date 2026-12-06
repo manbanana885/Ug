@@ -8,6 +8,7 @@ from .items import ITEMS
 PROPS = {
     "palm": (0.25, 1.2, 1.0, ["palm_0", "palm_1"]),
     "tree": (0.35, 1.3, 1.5, ["tree_0", "tree_1"]),
+    "pine": (0.3, 1.3, 1.2, ["pine_0", "pine_1"]),
     "bush": (0.0, 1.0, 0.6, ["bush"]),
     "berry_bush": (0.0, 1.0, 0.6, ["berry_bush"]),
     "grass": (0.0, 0.7, 0.0, ["grass"]),
@@ -36,8 +37,14 @@ PROPS = {
     "copper_ore": (0.75, 1.4, 1.0, ["copper_ore"]),
     "smelter": (0.6, 1.5, 0.8, ["smelter"]),
     "iron_ore": (0.75, 1.4, 1.0, ["iron_ore"]),
+    "nest": (0.0, 1.1, 0.0, ["nest"]),
+    "hatchery": (0.0, 0.9, 0.0, ["nest"]),
+    "sling_turret": (0.45, 1.4, 0.5, ["sling_turret"]),
+    "spirit_totem": (0.35, 1.6, 0.4, ["spirit_totem"]),
+    "old_painting": (0.5, 1.4, 0.6, ["paint_rock"]),
+    "cave_wall": (0.95, 1.6, 0.0, ["boulder_0", "boulder_1", "basalt_0"]),
 }
-PROP_SCALE = {"big_raft": 1.45, "big_boulder": 1.7}
+PROP_SCALE = {"big_raft": 1.45, "big_boulder": 1.7, "cave_wall": 1.35}
 
 
 def blocks(prop, mover):
@@ -68,7 +75,7 @@ class Prop(Entity):
         self.solid, self.reach, self.shadow, assets = PROPS[kind]
         self.asset = assets[variant if variant is not None else random.randrange(len(assets))]
         self.facing = random.randrange(8) * math.pi / 4
-        self.big = kind in ("palm", "tree", "lean_to", "dead_tree", "grass_hut")
+        self.big = kind in ("palm", "tree", "pine", "lean_to", "dead_tree", "grass_hut")
         self.hits = 0
         self.cooldown = 0.0        # time until it can be harvested again
         self.hp = {"wall": 60.0, "spike_pit": 4.0, "gate": 45.0, "spike_wall": 24.0}.get(kind, 0.0)   # walls take a beating; pits wear out
@@ -76,13 +83,17 @@ class Prop(Entity):
         self.burning = False
         self.rack = []             # drying rack: seconds left on each hanging piece of meat
         self.state_flag = ""       # net guests: "full" (rack) / "burn"
-        if kind in ("big_boulder", "big_raft"):
+        if kind in ("big_boulder", "big_raft", "cave_wall"):
             self.big = True
 
     def frame(self, game):
         d = game.cam.sprite_dir(self.facing)
-        if self.kind == "berry_bush":
+        if self.kind in ("berry_bush", "nest"):
             return game.sprites.get(self.asset, "full" if self.cooldown <= 0 else "empty", d)
+        if self.kind == "hatchery":
+            return game.sprites.get(self.asset, "full", d, 0, 0.6)
+        if self.kind == "sling_turret" and self.state_flag == "shoot":
+            return game.sprites.get(self.asset, "shoot", d, int((game.time * 10) % 3))
         if self.kind in ("campfire", "smelter"):
             return game.sprites.get(self.asset, "idle", d, int(game.time * 8))
         if self.kind == "drying_rack":

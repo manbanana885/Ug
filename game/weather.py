@@ -5,7 +5,7 @@ clothing helps, a campfire cancels it); heat and smoke drain it too (a Leaf Hat 
 """
 import random
 
-from .world import SAND, GRASS, JUNGLE, ROCK, WATER, DESERT, OASIS, VOLCANO, LAVA, TARPIT, TAR, GRAVEYARD
+from .world import SAND, GRASS, JUNGLE, ROCK, WATER, DESERT, OASIS, VOLCANO, LAVA, TARPIT, TAR, GRAVEYARD, RAINFOREST, PINES, CAVE
 
 TYPES = ("clear", "hot", "rain", "cold", "snow", "smoke")
 LABEL = {"clear": "Clear", "hot": "Hot", "rain": "Rainy", "cold": "Cold", "snow": "Snowy", "smoke": "Smoky"}
@@ -13,7 +13,10 @@ LABEL = {"clear": "Clear", "hot": "Hot", "rain": "Rainy", "cold": "Cold", "snow"
 ODDS = {
     SAND:      (0.45, 0.30, 0.20, 0.05, 0.00, 0.00),
     GRASS:     (0.50, 0.15, 0.25, 0.10, 0.00, 0.00),
-    JUNGLE:    (0.35, 0.15, 0.45, 0.05, 0.00, 0.00),
+    JUNGLE:    (0.40, 0.15, 0.35, 0.10, 0.00, 0.00),
+    RAINFOREST: (0.25, 0.25, 0.50, 0.00, 0.00, 0.00),
+    PINES:     (0.40, 0.05, 0.20, 0.22, 0.13, 0.00),
+    CAVE:      (1.00, 0.00, 0.00, 0.00, 0.00, 0.00),
     ROCK:      (0.30, 0.05, 0.15, 0.28, 0.22, 0.00),
     DESERT:    (0.32, 0.58, 0.03, 0.07, 0.00, 0.00),
     OASIS:     (0.50, 0.30, 0.15, 0.05, 0.00, 0.00),

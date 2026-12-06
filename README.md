@@ -57,7 +57,15 @@ habits. All of their numbers come from **`data/animals.csv`** (edit it to rebala
   bone/horn/tusk weapons, scale and bone-plate armour, and a Feather Hat (animals notice you later).
 
 ## Biomes and weather
-Every island has beaches, grassland, forest and a rock quarry, and rolls some of these: **desert** (with palm-
+Every island mixes several kinds of land, picked by how wet and how cool each part is:
+* **Grassland** - open plains of tall grass (dry grass burns fast: a thrown torch sets whole fields alight).
+* **Forest** - broadleaf trees and bushes, vines, sticks and berries.
+* **Jungle** - the wettest lowlands: palms and trees, thick undergrowth, lots of vines, big leaves and fruit.
+* **Evergreen forest** - pines on the cool high ground: big logs, tree resin, sticks; wolves, bears, elk and boar.
+* **Rock quarry** - boulders and stone on the peaks, with **caves** hollowed into it (see Island extras).
+* **Beach** - palms and shells.
+
+and rolls some of these: **desert** (with palm-
 ringed **oases**), a **volcano** (basalt slopes, a smoking crater of deadly lava), **tar pits** (sticky pools
 that slow you to a crawl; animals won't go in) and an **elephant graveyard** (mammoth skulls, ribcages and
 bone piles to harvest for Big Bones and Tusks).
@@ -69,6 +77,13 @@ The panel under the minimap shows what you're in and what it's costing you.
   helps a little, and standing within 5 m of a **campfire** cancels the cold and dries you.
 * **Heat** (and the volcano) drains stamina too - a **Leaf Hat** halves it, water or an oasis cools you.
 * **Smoke** saps stamina. Rain makes torches burn faster.
+* **Storms:** when it rains, **lightning** strikes now and then - usually a tall tree, which may catch fire. Don't
+  stand next to it. Rain that keeps on **floods** the lowlands: beaches and low ground go under shallow water that
+  slows you down and soaks you, until it drains away after the rain stops.
+* **Seasons:** on ordinary islands (not Winter Wonderland or Volcano Isle), **winter** comes on days 6-8 (and again
+  every 9 days). The evening before, the air turns bitter as a warning. In winter snow covers the island, the
+  berry bushes go bare, it's snowy and cold everywhere, and Woolly Mammoths migrate in with the Sabre-tooths
+  behind them. Then spring melts it all away.
 
 ## Night, torches and campfires
 Nights are dark: without a light you only see what the moon shows. At dusk more raptors come out, they
@@ -230,11 +245,61 @@ Lash bone onto a regular tool or weapon to upgrade it (the old one is used up):
   stop stealing. Hit one and the whole tribe comes at you with clubs. A big offering of meat calms them down.
   Space won't club a peaceful rival by accident: you point at the totem instead. To start a fight on purpose,
   press Space at him again within 3 seconds.
+* **Caves:** dark hollows in the rocky high ground (2-3 per island), walled in all round by solid cave rock (too
+  big to break, even with a pick) with a single mouth, which faces the easiest ground to walk in from. Inside
+  it's pitch dark day or night (your torch lights itself). Inside you'll find Cave Bats, which swarm and nip and hate
+  light, a Cave Bear sleeping, copper and iron ore on any island, bones and lost odds and ends, and **ancient
+  paintings**: read one (Space) and the beasts painted there join your tribe's paintings (+3% damage each).
+* **Quicksand:** hidden pools in the desert and the jungle (only a slightly darker, smoother patch gives it away).
+  Step in and you sink: you can barely move, and you go under completely in about 24 seconds. **Mash Space** to
+  struggle out (each press heaves you a little the way you're facing). A tribemate standing beside you can press
+  Space to haul you out at once. Animals know to avoid it.
+* **Migrations:** most dawns from Day 2, a herd (mammoths, elk, parasaurs, gallimimus...) walks from one shore to
+  the other through the middle of the island. Its route is drawn on the minimap as a gold dotted arrow, which
+  makes it a good place for spike pits and an ambush. Startle them and they scatter, then carry on.
+* **Herds panic from wildfire:** beasts within 13 m of a blaze stop what they're doing and run directly away from
+  it. Burn the grass behind a herd and it stampedes the other way, into your traps.
+* **The spirit totem** (marked on the minimap with a blue diamond): press Space and it sets the tribe a quest -
+  slay a number of some beast on the island, bring certain things (tusks, fish, feathers, a dinosaur egg, a clay
+  pot...), or defeat the island's boss. Complete it and it grants a permanent **blessing** that lasts on every
+  island: **Bear** (hit 15% harder), **Wolf** (8% faster), **Turtle** (10% less damage), **Owl** (see further in
+  the dark), **Mammoth** (bigger stamina tank), **Fish** (wade and swim at full speed; fishing is easier) or
+  **Snake** (venom can't hurt you). One quest per island. The current quest and your blessings show in the panel
+  under the minimap.
+* **Tribe members:** some islands have a **stranded caveman** who waves to you as you come near. Talk to him
+  (Space) and he joins your tribe. Once the other tribe is a good friend (3 trades), you can also recruit one of
+  them the same way. Tribe members fight beside you, and when there's no fight they fetch things lying near you
+  and hand them over. They sail with you to the next island.
 * **Cause of death:** the death screen says what killed you ("Killed by a Velociraptor", "fire", "thirst",
   "a falling rock from the volcano"...).
 * **Personality:** every caveman rolls a trait (shown under the name): **Brave** (flung less far), **Glutton**
   (hungrier, but food does 50% more), **Clumsy** (hits 15% harder, sometimes fumbles the weapon), **Swift**
   (12% faster, running costs more), **Tough** (15% less damage) or **Sneaky** (noticed later). Traits survive the voyage.
+
+## Fishing, eggs, riding and pottery
+* **Fishing:** fish swim in the shallows as dark shadows (running splashes scare them off). A **Fishing Spear**
+  (Long Stick, 2 Sharp Bone, Vine) jabs them with Space, usually catching one (any other spear sometimes works).
+  With a **Bone Hook** (Small Bone, 2 Vines; whittled with a knife), stand at the water's edge near a fish and press
+  Space to cast. Keep still until it bites (the hook can snap). Cook **Raw Fish** at a campfire like meat.
+* **Dinosaur eggs:** nests (twig rings with speckled eggs) sit beside some raptor, gallimimus, parasaur, pachy,
+  triceratops, stegosaurus, ankylosaur and dilophosaur herds. Take an egg (Space) and the parents come after you,
+  tracking whoever carries it for a couple of minutes. Eat it (a good meal), or press Space at a campfire with
+  nothing to cook and the egg goes in the warm ashes. Keep the fire burning and in about 75 seconds it hatches a
+  baby that imprints on you. Babies follow you and fight, and grow up over a day and a half.
+* **Riding:** win over a **mammoth or triceratops calf** by selecting fruit in your CONSUMABLE slot and pressing
+  Space at it until it trusts you (Red Fruit counts double). Hatchlings of the big herbivores (and gallimimus) can
+  be ridden too. Once it's **fully grown**, press Space beside it to climb on. Mounts are fast (mammoths and trikes
+  are steady, gallimimus very quick), never tire, carry Big Logs as if they weighed nothing, and trample smaller
+  beasts underfoot. Space while riding attacks with the mount (tusks, horns, plates), or hops you down if nothing
+  is in front.
+* **Pottery:** dig **Clay** (Space) on the banks of lakes and oases and on muddy shores where grass or jungle meets
+  the sea, or pick up lumps lying there. Fire 3 Clay into a **Clay Pot** in a smelter (Pottery tab). A pot:
+  * fills at fresh water as a **Pot of Water** (a full drink, twice a Water Skin's),
+  * cooks **Stew** at a fire (2 Raw Meat and 2 Red Berries, or 2 Raw Fish and a Red Fruit): it feeds a lot, heals
+    and mends wounds, and you keep the pot,
+  * carried empty, keeps your meat and fish fresh three times longer.
+* **Sling Turret** (3 Strong Sticks, 2 Bendy Sticks, 4 Vines, Small Hide; Traps tab, built from the CONSUMABLE slot):
+  load it with rocks (Space; up to 12) and it slings them at any predator or angry beast within 14 m.
 
 ## Health and wounds
 Raptor hits cost health, and **half of each hit is also a wound** that lowers your max health
@@ -380,6 +445,8 @@ game/sprites.py    loads pre-rendered sprites
 game/entities.py   props, pickups, caveman, raptor AI
 game/game.py       rules, crafting, day/night, HUD, Esc menu, drawing
 game/extras.py     thirst, spoiling, taming, fire, bosses, quirks, events, rival tribe, traits
+game/features.py   fishing, seasons, caves, quicksand, riding, eggs, migrations, fire panic, sling turret,
+                   pottery, tribe members, spirit totem quests and blessings, lightning and floods
 game/pad.py        controllers -> per-player key actions (extra controllers drop in as new players)
 game/net.py        net plumbing (framing, LAN discovery, joining, game-name proofs; adapted from Skulls & Stuff)
 game/netplay.py    NetHost / NetClient: snapshots, prediction, commands
@@ -394,6 +461,8 @@ blender/animals.py    the animal models (two parametric bodies + per-species par
 blender/items2.py     animal drops and the gear made from them
 blender/biomes.py     desert / volcano / tar pit / graveyard props, Fur Cloak, Leaf Hat
 blender/extras.py     drying rack, gate, painting rock, totem, spring, and the extras' item icons
+blender/metals.py     ore rocks, copper / iron gear, smelter, tarred weapons
+blender/features.py   cave bat, dino nest, sling turret, spirit totem, fish / egg / clay / pottery icons
 game/weather.py    per-biome weather odds and rolling
 ```
 `Ugg.py` is the original top-down prototype, left untouched.

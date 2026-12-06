@@ -12,11 +12,15 @@ import pygame
 
 from .config import MAP, CHUNK, SIN_E, COS_E, LIGHT, OCEAN_DEEP, WIDTH, HEIGHT, YAW_STEPS
 
-SAND, GRASS, JUNGLE, ROCK, WATER, DESERT, OASIS, VOLCANO, LAVA, TARPIT, TAR, GRAVEYARD = range(12)
+SAND, GRASS, JUNGLE, ROCK, WATER, DESERT, OASIS, VOLCANO, LAVA, TARPIT, TAR, GRAVEYARD, RAINFOREST, PINES, CAVE = range(15)
+# (JUNGLE is the broadleaf "Forest"; RAINFOREST is the wet, palm-filled "Jungle"; PINES the "Evergreen forest")
 BIOME_COL = {
     SAND: (224, 205, 146),
-    GRASS: (112, 160, 72),
-    JUNGLE: (62, 124, 54),
+    GRASS: (138, 168, 74),
+    JUNGLE: (66, 122, 56),
+    RAINFOREST: (44, 112, 60),
+    PINES: (78, 102, 70),
+    CAVE: (44, 40, 38),
     ROCK: (140, 134, 122),
     DESERT: (228, 186, 116),
     OASIS: (84, 168, 74),
@@ -28,7 +32,7 @@ BIOME_COL = {
 }
 BIOME_NAME = {SAND: "Beach", GRASS: "Grassland", JUNGLE: "Forest", ROCK: "Rock quarry", WATER: "Water",
               DESERT: "Desert", OASIS: "Oasis", VOLCANO: "Volcano", LAVA: "Lava!", TARPIT: "Tar pits", TAR: "Tar",
-              GRAVEYARD: "Elephant graveyard"}
+              GRAVEYARD: "Elephant graveyard", RAINFOREST: "Jungle", PINES: "Evergreen forest", CAVE: "Cave"}
 # Winter Wonderland: the same biomes under snow
 WINTER_COL = {
     SAND: (214, 216, 212),
@@ -38,9 +42,11 @@ WINTER_COL = {
     OASIS: (226, 236, 244),
     TARPIT: (190, 186, 182),
     GRAVEYARD: (226, 228, 230),
+    RAINFOREST: (208, 224, 228),
+    PINES: (220, 230, 238),
 }
 WINTER_NAME = {SAND: "Frozen beach", GRASS: "Snowfield", JUNGLE: "Snowy forest", ROCK: "Icy rocks", OASIS: "Frozen pond",
-               TARPIT: "Tar pits", GRAVEYARD: "Frozen graveyard"}
+               TARPIT: "Tar pits", GRAVEYARD: "Frozen graveyard", RAINFOREST: "Frozen jungle", PINES: "Snowy pines"}
 WET_SAND = (196, 186, 136)
 SHALLOW = (72, 186, 190)
 KEY = (255, 0, 255)
@@ -77,7 +83,6 @@ class Island:
         kind: None, "volcano" (a huge volcano, lava rivers and pools everywhere) or "winter" (all under snow)."""
         self.seed = seed
         self.kind = kind
-        self.biome_names = {**BIOME_NAME, **(WINTER_NAME if kind == "winter" else {})}
         rng = np.random.default_rng(seed)
         n = MAP + 1
         idx = np.arange(n)
@@ -123,8 +128,13 @@ class Island:
             return (hh[:-1, :-1] + hh[1:, :-1] + hh[:-1, 1:] + hh[1:, 1:]) / 4
         th = tiles(h)
         tm = (self.moist[:-1, :-1] + self.moist[1:, 1:]) / 2
+        # land biomes from moisture and coolness: open grassland where it's dry, broadleaf forest where it's damper,
+        # steamy jungle in the wettest lowlands, evergreen pines on cool high ground
+        cool = fbm(MAP, rng, sc(2), 4) + np.clip((tiles(h) - 2.5) / 6, 0, 0.35)
         biome = np.full((MAP, MAP), GRASS, dtype=np.int8)
-        biome[tm > 0.54] = JUNGLE
+        biome[tm > 0.535] = JUNGLE
+        biome[(tm > 0.56) & (tiles(h) < 3.2) & (cool < 0.62)] = RAINFOREST
+        biome[(cool > 0.8) & (tm > 0.42)] = PINES
         biome[th > 6.8] = ROCK
         biome[th < 0.55] = SAND
         biome[th < 0.0] = WATER
@@ -205,35 +215,20 @@ class Island:
             biome[land & (dt_ < (5.6 if big_v else 3.4))] = LAVA
             if big_v:
                 self._lava_rivers(biome, th, land, ci, cj, rng)
+        self.quick = np.zeros((MAP, MAP), bool)
+        self._special_ground(biome, th, land, TI, TJ, np.random.default_rng(seed ^ 0xCA7E))
         self.h = h
         self.zdraw = np.maximum(h, 0.0)
         self.zmax = float(self.zdraw.max())
         self.tile_h = th
         self.biome = biome
-        self.hazard = (biome == LAVA) | (biome == TAR)          # animals won't set foot in these
+        self.hazard = (biome == LAVA) | (biome == TAR) | self.quick   # animals won't set foot in these
         self.lava_tiles = [tuple(t) for t in np.argwhere(biome == LAVA)]
-        jitter = rng.uniform(0.93, 1.06, (MAP, MAP))
-        col = np.zeros((MAP, MAP, 3))
-        for b_, cc in BIOME_COL.items():
-            col[biome == b_] = WINTER_COL.get(b_, cc) if kind == "winter" else cc
-        # grass lightens a little with altitude; lava flickers between orange and yellow
-        hi = np.clip((th - 1) / 6, 0, 1)[..., None]
-        if kind != "winter":
-            col = np.where((biome == GRASS)[..., None], col * (1 + 0.12 * hi), col)
-        else:                                   # drifts: the snow is a touch bluer in the hollows
-            drift = fbm(MAP, rng, 6, 3)[..., None]
-            snowy = np.isin(biome, list(WINTER_COL))[..., None]
-            col = np.where(snowy, col * (0.95 + 0.07 * drift) - [6, 3, 0] * (1 - drift), col)
-        col = np.where((biome == LAVA)[..., None], col * rng.uniform(0.85, 1.0, (MAP, MAP, 1)) + [0, 40, 0] * rng.random((MAP, MAP, 1)), col)
-        # underwater: wet sand -> turquoise -> deep, by depth (the water surface itself is flat)
-        dep = np.clip(-th, 0, None)
-        t1 = np.clip(dep / 0.6, 0, 1)[..., None]
-        t2 = np.clip((dep - 0.6) / 2.6, 0, 1)[..., None]
-        wet, shallow = (WET_SAND, SHALLOW) if kind != "winter" else ((200, 214, 222), (150, 200, 220))   # icy shallows
-        water = (np.array(wet) * (1 - t1) + np.array(shallow) * t1) * (1 - t2) + np.array(OCEAN_DEEP) * t2
-        col = col * jitter[..., None]
-        col = np.where((biome == WATER)[..., None], water, col)
-        self.color = np.clip(col, 0, 254)
+        self._jitter = rng.uniform(0.93, 1.06, (MAP, MAP))
+        self._drift = fbm(MAP, rng, 6, 3)[..., None]
+        self._flicker = (rng.uniform(0.85, 1.0, (MAP, MAP, 1)), rng.random((MAP, MAP, 1)))
+        self.winter = None
+        self.paint(kind == "winter")
         self.deep = (h[:-1, :-1] < -3.2) & (h[1:, :-1] < -3.2) & (h[:-1, 1:] < -3.2) & (h[1:, 1:] < -3.2)
 
         self.chunks = OrderedDict()          # (step, cx, cy) -> (surface, px, py) or None
@@ -243,6 +238,81 @@ class Island:
             for cy in range(self.nchunks):
                 sl = self.zdraw[cx * CHUNK:cx * CHUNK + CHUNK + 1, cy * CHUNK:cy * CHUNK + CHUNK + 1]
                 self._chunk_zr[(cx, cy)] = (float(sl.min()), float(sl.max()))
+
+    def paint(self, winter):
+        """Tile colours (also re-run when the seasons turn: winter lays snow over the island)."""
+        if winter == self.winter:
+            return
+        self.winter = winter
+        biome, th = self.biome, self.tile_h
+        self.biome_names = {**BIOME_NAME, **(WINTER_NAME if winter else {})}
+        col = np.zeros((MAP, MAP, 3))
+        for b_, cc in BIOME_COL.items():
+            col[biome == b_] = WINTER_COL.get(b_, cc) if winter else cc
+        # grass lightens a little with altitude; lava flickers between orange and yellow
+        hi = np.clip((th - 1) / 6, 0, 1)[..., None]
+        if not winter:
+            col = np.where((biome == GRASS)[..., None], col * (1 + 0.12 * hi), col)
+        else:                                   # drifts: the snow is a touch bluer in the hollows
+            drift = self._drift
+            snowy = np.isin(biome, list(WINTER_COL))[..., None]
+            col = np.where(snowy, col * (0.95 + 0.07 * drift) - [6, 3, 0] * (1 - drift), col)
+        # quicksand: only a slightly smoother, darker patch gives it away
+        col = np.where(self.quick[..., None], col * 0.9 + np.array([8, 4, -6]), col)
+        fl, fy = self._flicker
+        col = np.where((biome == LAVA)[..., None], col * fl + [0, 40, 0] * fy, col)
+        # underwater: wet sand -> turquoise -> deep, by depth (the water surface itself is flat)
+        dep = np.clip(-th, 0, None)
+        t1 = np.clip(dep / 0.6, 0, 1)[..., None]
+        t2 = np.clip((dep - 0.6) / 2.6, 0, 1)[..., None]
+        wet, shallow = (WET_SAND, SHALLOW) if not winter else ((200, 214, 222), (150, 200, 220))   # icy shallows
+        water = (np.array(wet) * (1 - t1) + np.array(shallow) * t1) * (1 - t2) + np.array(OCEAN_DEEP) * t2
+        col = col * self._jitter[..., None]
+        col = np.where((biome == WATER)[..., None], water, col)
+        self.color = np.clip(col, 0, 254)
+        if hasattr(self, "chunks"):
+            self.chunks.clear()                 # re-render the terrain in the new colours
+
+    def _special_ground(self, biome, th, land, TI, TJ, rng):
+        """Caves hollowed into rocky high ground, and hidden pools of quicksand in deserts and jungles."""
+        def interior(mask, n):
+            m = mask.copy()
+            for _ in range(n):
+                m = m & np.roll(m, 1, 0) & np.roll(m, -1, 0) & np.roll(m, 1, 1) & np.roll(m, -1, 1)
+            return m
+        caves = []
+        rocky = interior(biome == ROCK, 3)
+        if rocky.sum() < 30:                     # no big quarry: dig into the highest forested hills instead
+            rocky = interior(land & (th > 3.0) & np.isin(biome, [PINES, JUNGLE, GRASS]), 4)
+        cand = np.argwhere(rocky)
+        for _ in range(60):
+            if not len(cand) or len(caves) >= (3 if self.kind != "volcano" else 2):
+                break
+            ci, cj = cand[rng.integers(len(cand))] + 0.5
+            if any(math.hypot(ci - c[0], cj - c[1]) < 24 for c in caves):
+                continue
+            r = float(rng.uniform(4.5, 7.0))
+            wob = rng.uniform(0, 2 * np.pi, 3)
+            ang = np.arctan2(TJ - cj, TI - ci)
+            rr = r * (1 + 0.22 * np.sin(ang * 2 + wob[0]) + 0.14 * np.sin(ang * 3 + wob[1]))
+            m = land & (np.hypot(TI - ci, TJ - cj) < rr) & (biome != LAVA) & (biome != WATER)
+            if m.sum() < 25:
+                continue
+            biome[m] = CAVE
+            caves.append((ci, cj, r))
+        self.features["caves"] = caves
+        pools = []
+        for b_, n in ((DESERT, int(rng.integers(3, 7))), (RAINFOREST, int(rng.integers(2, 5)))):
+            cand = np.argwhere(interior(biome == b_, 2))
+            for _ in range(n):
+                if not len(cand):
+                    break
+                ci, cj = cand[rng.integers(len(cand))] + 0.5
+                r = float(rng.uniform(1.3, 2.4))
+                m = (np.hypot(TI - ci, TJ - cj) < r) & (biome == b_)
+                self.quick |= m
+                pools.append((ci, cj, r))
+        self.features["quicksand"] = pools
 
     def _lava_rivers(self, biome, th, land, ci, cj, rng):
         """Volcano Isle: rivers of lava wind downhill from the crater, and pools of it bubble up all over."""
@@ -309,6 +379,11 @@ class Island:
 
     def ground(self, x, y):
         return max(0.0, self.height(x, y))
+
+    def quick_at(self, x, y):
+        if x < 0 or y < 0 or x >= MAP or y >= MAP:
+            return False
+        return bool(self.quick[int(x), int(y)])
 
     def biome_at(self, x, y):
         if x < 0 or y < 0 or x >= MAP or y >= MAP:

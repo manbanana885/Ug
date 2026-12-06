@@ -228,12 +228,12 @@ class NetHost:
                        if abs(b["x"] - pl.x) < VIEW and abs(b["y"] - pl.y) < VIEW],
                 "mt": [[r2(m[0]), r2(m[1]), r2(m[2])] for m in g.meteors],
                 "ec": r2(g.eclipse_t), "vy": g.voyage,
-                "msg": [[t, c] for t, c in pl.msg_out], "snd": pl.sounds}
+                "msg": [[t, c] for t, c in pl.msg_out], "snd": pl.sounds, "fe": g.feature_snap(pl)}
         pl.msg_out = []
         pl.sounds = []
         if with_props:
             snap["pr"] = [[q.kind, q.asset, r2(q.x), r2(q.y), r2(q.facing), q.cooldown > 0, r2(q.flash),
-                           "full" if q.rack else ""] for q in g.props_near(pl.x, pl.y, VIEW)]
+                           g.prop_flag(q)] for q in g.props_near(pl.x, pl.y, VIEW)]
         return snap
 
 
@@ -417,6 +417,8 @@ class NetClient:
                 q.asset, q.facing, q.cooldown, q.flash = asset, facing, (1.0 if cool else 0.0), flash
                 q.state_flag = more[0] if more else ""
                 g.add_prop(q)
+        if "fe" in s:
+            g.apply_feature_snap(s["fe"])
 
     # -- per frame ------------------------------------------------------------------------
     def update(self, g, dt):

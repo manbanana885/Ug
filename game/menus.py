@@ -25,12 +25,11 @@ class Fonts:
 
 
 def text(scr, s, pos, font, color=WHITE, center=False):
-    img = font.render(s, True, color)
-    sh = font.render(s, True, (0, 0, 0))
-    r = img.get_rect(center=pos) if center else img.get_rect(topleft=pos)
-    scr.blit(sh, r.move(2, 2))
+    from .ui import text_surface
+    img = text_surface(s, font, color)
+    r = img.get_rect(center=pos) if center else img.get_rect(topleft=(pos[0] - 2, pos[1] - 2))
     scr.blit(img, r)
-    return r
+    return r.inflate(-4, -4)
 
 
 def common_events(ev):
@@ -99,7 +98,7 @@ class SpinningIsland:
     def __init__(self, sprites, seed=None):
         import numpy as np
         import random
-        from .world import Island, JUNGLE, GRASS, SAND, WATER
+        from .world import Island, JUNGLE, GRASS, SAND, WATER, RAINFOREST, PINES
         from .config import MAP
         self.np = np
         isl = Island(seed if seed is not None else random.randrange(1 << 30))
@@ -116,9 +115,10 @@ class SpinningIsland:
         for _ in range(900):
             i, j = rng.randrange(MAP - 1), rng.randrange(MAP - 1)
             b = int(isl.biome[i, j])
-            chance = {JUNGLE: 0.75, GRASS: 0.18, SAND: 0.35}.get(b, 0)
+            chance = {JUNGLE: 0.75, RAINFOREST: 0.8, PINES: 0.7, GRASS: 0.06, SAND: 0.35}.get(b, 0)
             if rng.random() < chance and isl.tile_h[i, j] > 0.3:
-                kind = "palm_%d" % rng.randrange(2) if b == SAND else "tree_%d" % rng.randrange(2)
+                kind = ("palm_%d" if b in (SAND, RAINFOREST) and (b == SAND or rng.random() < 0.5) else
+                        "pine_%d" if b == PINES else "tree_%d") % rng.randrange(2)
                 self.trees.append((i + 0.5, j + 0.5, isl.zdraw[i, j] * 2.6, kind, rng.uniform(0, 6.28)))
         self.sprites = sprites
         self.tree_imgs = {}

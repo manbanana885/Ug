@@ -3784,5 +3784,234 @@
    69.43058007951268
   ],
   "density": 2
+ },
+ "pine_0": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   240,
+   416
+  ],
+  "anchor": [
+   120.0,
+   309.82337649086287
+  ],
+  "density": 1
+ },
+ "pine_1": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   240,
+   416
+  ],
+  "anchor": [
+   120.0,
+   309.82337649086287
+  ],
+  "density": 1
+ },
+ "animal_bat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   112,
+   96
+  ],
+  "anchor": [
+   56.0,
+   48.0
+  ],
+  "density": 1
+ },
+ "nest": {
+  "dirs": 8,
+  "anims": {
+   "full": 1,
+   "empty": 1
+  },
+  "size": [
+   160,
+   128
+  ],
+  "anchor": [
+   80.0,
+   70.78822509939086
+  ],
+  "density": 1
+ },
+ "sling_turret": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "shoot": 3
+  },
+  "size": [
+   176,
+   224
+  ],
+  "anchor": [
+   88.0,
+   139.15290039756343
+  ],
+  "density": 1
+ },
+ "spirit_totem": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   288
+  ],
+  "anchor": [
+   64.0,
+   191.517575695736
+  ],
+  "density": 1
+ },
+ "item_raw_fish": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_cooked_fish": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_fishing_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_hook": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_dino_egg": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_clay": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_clay_pot": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_pot_of_water": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_stew": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
  }
 }

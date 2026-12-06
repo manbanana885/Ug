@@ -94,7 +94,20 @@ ITEMS = {
     "Iron Spear": {"dmg": 38, "reach": 2.2, "held": "caveman_spear", "throw": 42, "missile": "spear"},
     "Iron Mace": {"dmg": 44, "reach": 1.45, "held": "caveman_club", "heavy": True},
     "Iron Arrow": {"throw": 32, "missile": "arrow"},
+    # fishing, eggs, pottery
+    "Raw Fish": {"food": 10, "heal": 6, "sick": 0.2}, "Cooked Fish": {"food": 30, "heal": 18, "mend": 15},
+    "Fishing Spear": {"dmg": 12, "reach": 2.1, "held": "caveman_spear", "throw": 14, "missile": "spear", "fishing": True},
+    "Bone Hook": {},
+    "Clay": {}, "Clay Pot": {},
+    "Pot of Water": {"drink": 100, "empty": "Clay Pot"},
+    "Stew": {"food": 70, "heal": 35, "mend": 45, "empty": "Clay Pot"},
+    "Sling Turret": {"place": "sling_turret"},
 }
+# dinosaur eggs: one kind per egg-laying species (eat it, or warm it by a campfire to hatch a baby that follows you)
+EGG_LAYERS = {"raptor": "Raptor Egg", "galli": "Gallimimus Egg", "para": "Parasaur Egg", "pachy": "Pachy Egg",
+              "trike": "Triceratops Egg", "stego": "Stegosaurus Egg", "ankylo": "Ankylosaur Egg", "dilo": "Dilophosaur Egg"}
+for _sp, _n in EGG_LAYERS.items():
+    ITEMS[_n] = {"food": 25, "heal": 12, "egg": _sp, "sprite": "item_dino_egg"}
 # Tarred varieties: a weapon smeared with tar - same as the original, but whatever it hits gets stuck (slowed).
 # Made from the weapon + Tar (recipes are generated in load_recipes). The Tar Spear is the tarred Wooden Spear.
 TARRABLE = ["Club", "Spiked Club", "Bone Club", "Studded Club", "Claw Club", "Tusk Club", "Copper Mace", "Iron Mace",

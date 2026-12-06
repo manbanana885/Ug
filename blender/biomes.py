@@ -174,3 +174,29 @@ ASSETS["basalt_0"] = (build_basalt, {"idle": 1}, (176, 144), 0.4)
 ASSETS["basalt_1"] = (build_basalt, {"idle": 1}, (176, 144), 0.4)
 for _it in ("fur_cloak", "leaf_hat"):
     ASSETS["item_" + _it] = (item_builder(globals()["it_" + _it]), {"idle": 1}, (128, 128), 0.08, 2)
+
+
+# ---------------------------------------------------------------- evergreen forest
+def build_pine():
+    """A tall conifer: a straight trunk under stacked, drooping low-poly cone tiers."""
+    root = empty("root")
+    h = RNG.uniform(4.4, 5.2)
+    needles = [colour("pine_dark", "#2e5a3a", 0.85), colour("pine", "#3c6e44", 0.85), colour("pine_light", "#4e8250", 0.85)]
+    limb("ptrunk", (0, 0, -0.1), (0, 0, h * 0.75), 0.22, 0.1, M["bark"], root, segs=7)
+    for k in range(3):
+        a = k * 2 * PI / 3 + 0.3
+        limb("proot%d" % k, (0, 0, 0.3), (math.cos(a) * 0.4, math.sin(a) * 0.4, 0.0), 0.1, 0.04, M["bark"], root, segs=5)
+    tiers = 6
+    for k in range(tiers):
+        t = k / (tiers - 1)
+        z0 = 1.15 + t * (h - 1.7)
+        r = 1.0 * (1 - t * 0.75) * RNG.uniform(0.92, 1.08)
+        depth = 1.1 - t * 0.35
+        cyl("tier%d" % k, r, depth, (RNG.uniform(-0.04, 0.04), RNG.uniform(-0.04, 0.04), z0 + depth / 2), needles[k % 3], root,
+            rot=(0, 0, RNG.uniform(0, PI)), segs=7, r2=0.06)
+    cyl("ptop", 0.25, 0.6, (0, 0, h + 0.15), needles[2], root, segs=6, r2=0.01)
+    return root, None
+
+
+ASSETS["pine_0"] = (build_pine, {"idle": 1}, (240, 416), 3.0)
+ASSETS["pine_1"] = (build_pine, {"idle": 1}, (240, 416), 3.0)

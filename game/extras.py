@@ -15,7 +15,8 @@ from .config import MAP, WIDTH
 from .entities import Prop, Pickup
 from .fauna import Animal, Species, SIZE_RANK, SIZE_RADIUS
 from .items import ITEMS
-from .world import (WATER, OASIS, GRASS, JUNGLE, SAND, DESERT, GRAVEYARD, ROCK, TAR, TARPIT)
+from .world import (WATER, OASIS, GRASS, JUNGLE, SAND, DESERT, GRAVEYARD, ROCK, TAR, TARPIT, RAINFOREST, PINES)
+from .features import PET_NAMES
 
 GOLD = (236, 196, 92)
 RED = (205, 62, 48)
@@ -49,11 +50,11 @@ QUIRKS = {
 
 # ---------------------------------------------------------------- fire
 # how long each kind of thing burns (seconds); anything not listed doesn't catch
-FLAMMABLE = {"grass": 4, "bush": 7, "berry_bush": 7, "desert_shrub": 5, "dead_tree": 12, "tree": 14, "palm": 12,
+FLAMMABLE = {"grass": 4, "bush": 7, "berry_bush": 7, "desert_shrub": 5, "dead_tree": 12, "tree": 14, "palm": 12, "pine": 16,
              "lean_to": 10, "grass_hut": 14, "drying_rack": 8, "wall": 18, "gate": 15, "stump": 8, "spike_pit": 6,
-             "spike_wall": 9}
-BURNS_TO_STUMP = {"tree", "palm", "dead_tree"}
-FIRE_SIZE = {"tree": 1.6, "palm": 1.4, "dead_tree": 1.3, "grass_hut": 1.8, "wall": 1.2, "gate": 1.1, "lean_to": 1.2, "spike_wall": 1.0}
+             "spike_wall": 9, "sling_turret": 10, "hatchery": 3}
+BURNS_TO_STUMP = {"tree", "palm", "dead_tree", "pine"}
+FIRE_SIZE = {"pine": 1.7, "tree": 1.6, "palm": 1.4, "dead_tree": 1.3, "grass_hut": 1.8, "wall": 1.2, "gate": 1.1, "lean_to": 1.2, "spike_wall": 1.0}
 MAX_BLAZES = 120
 
 # ---------------------------------------------------------------- loot tables
@@ -158,6 +159,8 @@ class ExtrasMixin:
             m *= 1.1
         if self.trait() == "Clumsy":
             m *= 1.15
+        if self.blessed("bear"):
+            m *= 1.15
         return m
 
     def fear_bonus(self, animal):
@@ -188,8 +191,8 @@ class ExtrasMixin:
             self.note("thirsty", "Thirsty! Drink at a lake or oasis (Space at the water's edge). Sea water is too salty.",
                       (120, 180, 255))
         # food goes off
-        hot = 1.6 if heat > 0.4 else 1.0
-        for item, life in (("Raw Meat", 120.0), ("Cooked Meat", 300.0)):
+        hot = (1.6 if heat > 0.4 else 1.0) * (0.33 if p.count("Clay Pot") else 1.0)
+        for item, life in (("Raw Meat", 120.0), ("Cooked Meat", 300.0), ("Raw Fish", 100.0), ("Cooked Fish", 260.0)):
             if p.count(item):
                 p.rot[item] = p.rot.get(item, 0.0) + dt * hot
                 if p.rot[item] >= life:
@@ -244,7 +247,10 @@ class ExtrasMixin:
             w = "fresh"
         if w == "fresh":
             skins = p.count("Water Skin")
-            if p.thirst > 97 and not skins:
+            pots = p.count("Clay Pot")
+            if p.thirst > 90 and not skins and not pots:
+                if self.feature_ground_action(w):
+                    return True
                 self.say("Not thirsty.", GREY)
                 return True
             p.thirst = 100.0
@@ -253,10 +259,18 @@ class ExtrasMixin:
                 p.add("Full Water Skin", skins)
                 if p.food is None:
                     p.food = "Full Water Skin"
+            if pots:
+                p.take("Clay Pot", pots)
+                p.add("Pot of Water", pots)
+                if p.food is None:
+                    p.food = "Pot of Water"
+                skins += pots
             p.cooldown = 0.6
             self.sfx.play("splash", 0.5)
             self.say("Glug glug. Fresh water!" + (" Filled %d water skin%s." % (skins, "s" if skins > 1 else "") if skins else ""),
                      (120, 180, 255))
+            return True
+        if w == "salt" and self.feature_ground_action(w):
             return True
         if w == "salt":
             p.thirst = max(0.0, p.thirst - 5)
@@ -313,22 +327,30 @@ class ExtrasMixin:
                 self.say("The wolf eyes you, licking its chops... (trust %d/3)" % animal.trust, GOLD)
                 self.note("tame_tip", "Keep feeding it - a wolf that trusts you joins the tribe.", GOLD)
 
-    def tame(self, a, owner, name=None):
+    def tame(self, a, owner, name=None, quiet=False):
         if a in a.herd:
             a.herd.remove(a)
         a.herd = [a]
         a.owner = owner
-        a.tame_name = name or random.choice(WOLF_NAMES)
-        a.title = "%s the wolf" % a.tame_name
+        a.tame_name = name or random.choice(WOLF_NAMES if a.sp.id == "direwolf" else PET_NAMES)
+        a.title = self.pet_title(a, a.tame_name)
+        a.migrate = a.egg_grudge = None
+        a.stranded = False
         a.angry = a.scared = 0.0
         a.fleeing = False
         a.quarry = a.foe = a.threat = None
         a.gate_pass = True
         a.warn_cd = 10.0
         a.ally_target = None
-        self.say("%s trusts you now! %s follows you, fights for you and growls when danger's near." %
-                 (a.title, a.tame_name), GOLD)
-        self.sfx.play("howl", 0.8, (a.x, a.y), self)
+        if quiet:
+            return
+        if a.sp.id == "direwolf":
+            self.say("%s trusts you now! %s follows you, fights for you and growls when danger's near." %
+                     (a.title, a.tame_name), GOLD)
+            self.sfx.play("howl", 0.8, (a.x, a.y), self)
+        elif not getattr(a.sp, "rival", False):
+            self.say("%s trusts you now and follows you everywhere!" % a.title, GOLD)
+            self.sfx.play(a.sp.sounds[0], 0.8, (a.x, a.y), self)
 
     def companion_update(self, a, dt):
         owner = a.owner
@@ -381,7 +403,7 @@ class ExtrasMixin:
             if t is not None and not a.hit_done and a.attack_t > a.attack_len * 0.5:
                 a.hit_done = True
                 if math.hypot(t.x - a.x, t.y - a.y) < reach + 0.4:
-                    self.animal_hits_animal(a, t, sp.attack * 1.2)
+                    self.animal_hits_animal(a, t, sp.attack * 1.2 * a.power * (0.35 if a.calf else 1.0))
             if a.attack_t >= a.attack_len:
                 a.attack_t = -1
                 a.cooldown = sp.rate
@@ -416,6 +438,8 @@ class ExtrasMixin:
     # ================================================================ animal hooks
     def animal_pre_update(self, a, dt):
         """Called first in Animal.update. True = this animal is fully handled here (skip the normal AI)."""
+        if self.feature_pre_update(a, dt):
+            return True
         if a.tangle_t > 0:
             a.tangle_t -= dt
             a.charge_t = 0.0
@@ -541,7 +565,7 @@ class ExtrasMixin:
         b = self.island.biome_at(x, y)
         w = self.weather.force or self.weather.at(b, self.is_night())
         k = {"hot": 2.0, "rain": 0.12, "snow": 0.08, "cold": 0.7, "smoke": 1.3}.get(w, 1.0)
-        k *= {DESERT: 1.6, GRAVEYARD: 1.4, GRASS: 1.2, JUNGLE: 0.6, SAND: 0.5}.get(b, 1.0)
+        k *= {DESERT: 1.6, GRAVEYARD: 1.4, GRASS: 1.6, JUNGLE: 0.6, RAINFOREST: 0.4, PINES: 0.8, SAND: 0.5}.get(b, 1.0)
         return k
 
     def ignite(self, x, y, r=1.7):
@@ -686,7 +710,7 @@ class ExtrasMixin:
         for _ in range(n):
             for _try in range(200):
                 x, y = random.uniform(10, MAP - 10), random.uniform(10, MAP - 10)
-                if self.island.biome_at(x, y) in (GRASS, JUNGLE, ROCK, OASIS, GRAVEYARD) and                         self.island.height(x, y) > 0.3 and not self.blocked(x, y, 1.5):
+                if self.island.biome_at(x, y) in (GRASS, JUNGLE, ROCK, OASIS, GRAVEYARD, RAINFOREST, PINES) and                         self.island.height(x, y) > 0.3 and not self.blocked(x, y, 1.5):
                     self.add_prop(Prop("spring", x, y))
                     break
         sx, sy = self.player.x, self.player.y               # and one not too far from where you wash up
@@ -764,7 +788,7 @@ class ExtrasMixin:
         return None
 
     def spawn_rivals(self):
-        spot = self.far_spot(lambda x, y: self.island.biome_at(x, y) in (GRASS, JUNGLE, SAND) and
+        spot = self.far_spot(lambda x, y: self.island.biome_at(x, y) in (GRASS, JUNGLE, SAND, PINES) and
                              self.island.height(x, y) > 0.3, 70)
         if spot is None:
             return
@@ -889,11 +913,13 @@ class ExtrasMixin:
 
     def rival_peaceful(self, a):
         """One of the other tribe, and they're not at war with you."""
+        if getattr(a, "stranded", False):
+            return True
         return getattr(a.sp, "rival", False) and not (self.rival_camp and self.rival_camp["hostile"])
 
     def rival_hurt(self, a):
         camp = self.rival_camp
-        if camp is not None and not camp["hostile"]:
+        if camp is not None and not camp["hostile"] and a in camp["members"]:
             camp["hostile"] = True
             camp["friendly"] = 0
             self.say_all("The other tribe is furious! They grab their clubs...", RED)
@@ -1084,13 +1110,13 @@ class ExtrasMixin:
         return {"tiny": 0.6, "giant": 1.35, "gigantism": 2.0}.get(self.quirk, 1.0)
 
     def quirk_spawn_mult(self, thing):
-        if self.quirk == "barren" and thing in ("tree", "palm", "dead_tree"):
+        if self.quirk == "barren" and thing in ("tree", "palm", "dead_tree", "pine"):
             return 0.25
         if self.quirk == "winter" and thing in ("palm", "desert_shrub"):
             return 0.12                                     # palms don't like the snow
         if self.quirk == "winter" and thing in ("berry_bush", "Red Fruit"):
             return 0.4                                      # slim pickings in winter
-        if self.quirk == "volcano" and thing in ("tree", "palm", "bush", "grass"):
+        if self.quirk == "volcano" and thing in ("tree", "palm", "pine", "bush", "grass"):
             return 0.6
         if self.quirk == "bounty":
             return 2.0 if thing == "berry_bush" else (1.7 if thing in ITEMS else 1.0)
@@ -1117,6 +1143,8 @@ class ExtrasMixin:
             if sp.id in self.WINTER_BEASTS:
                 return self.WINTER_BEASTS[sp.id]
             return 0.15                                    # the cold-blooded and the tropical mostly stay away
+        if getattr(self, "season", "") == "winter":        # winter on an ordinary island: the furry beasts come
+            return self.WINTER_BEASTS.get(sp.id, 0.6)
         return 1.0
 
     def island_kind(self):
@@ -1141,21 +1169,28 @@ class ExtrasMixin:
         if not v:
             return
         opts = v["options"]
-        w, h, gap = 330, 74, 24
+        from .ui import wrap
+        w, gap = 380, 24
+        # every box is as tall as the longest description needs (wrapped to fit inside)
+        wrapped = [wrap(QUIRKS[q][1], self.font, w - 32) for q in opts]
+        lh = self.font.get_linesize()
+        h = 50 + lh * max(len(ls) for ls in wrapped) + 14
         x0 = WIDTH / 2 - (len(opts) * w + (len(opts) - 1) * gap) / 2
         for k, q in enumerate(opts):
-            name, desc = QUIRKS[q]
+            name = QUIRKS[q][0]
             x = x0 + k * (w + gap)
             sel = k == v["pick"]
             box = pygame.Surface((w, h), pygame.SRCALPHA)
-            box.fill((34, 27, 20, 230))
+            pygame.draw.rect(box, (28, 22, 16, 235), (0, 0, w, h), border_radius=8)
             self.screen.blit(box, (x, y))
-            pygame.draw.rect(self.screen, GOLD if sel else GREY, (x, y, w, h), 3 if sel else 1, border_radius=6)
-            self.text(name, (x + w / 2, y + 12), self.font, GOLD if sel else WHITE, center=True)
-            self.text(desc, (x + w / 2, y + 42), self.small, WHITE, center=True)
+            pygame.draw.rect(self.screen, GOLD if sel else GREY, (x, y, w, h), 3 if sel else 1, border_radius=8)
+            self.text(name, (x + w / 2, y + 22), self.big if self.big.size(name)[0] < w - 24 else self.font,
+                      GOLD if sel else WHITE, center=True)
+            for i, line in enumerate(wrapped[k]):
+                self.text(line, (x + w / 2, y + 52 + lh * i + lh / 2), self.font, WHITE, center=True)
         if len(opts) > 1:
-            self.text("The Big Raft lets you choose - Left / Right to pick", (WIDTH / 2, y + h + 8), self.small, GREY,
-                      center=True)
+            self.text("The Big Raft lets you choose - Left / Right to pick", (WIDTH / 2, y + h + 18), self.font, (215, 205, 185),
+                      center=True, plate=True)
 
     # ================================================================ HUD bits
     def draw_boss_bar(self):
@@ -1177,6 +1212,7 @@ class ExtrasMixin:
         self.update_fires(dt)
         self.update_events(dt)
         self.update_rivals(dt)
+        self.update_features(dt)
         if self.boss_say_t > 0:
             self.boss_say_t -= dt
             if self.boss_say_t <= 0 and getattr(self, "boss", None) is not None and not self.boss.dead:

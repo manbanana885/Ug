@@ -37,6 +37,7 @@ SOUNDS = {
     "bronto": ("bellow", "bellow", "bellow"), "mammoth": ("trumpet", "trumpet", "trumpet"), "rhino": ("bellow", "squeal", "bellow"),
     "sloth": ("bellow", "bellow", "bellow"), "glypto": ("bellow", "bellow", "bellow"), "elk": ("bellow", "bellow", "bellow"),
     "boar": ("squeal", "squeal", "squeal"), "beaver": ("chirp", "chirp", "chirp"), "dodo": ("honk", "honk", "honk"),
+    "bat": ("squeak", "squeak", "squeak"),
 }
 
 
@@ -71,7 +72,7 @@ class Species:
             self.drops.append((name, int(n)))
         self.radius = SIZE_RADIUS.get(self.size, 0.6)
         self.asset = "raptor" if self.id == "raptor" else "animal_" + self.id
-        self.flying = self.id == "ptera"
+        self.flying = self.id in ("ptera", "bat")
         self.armoured = self.id in ARMOURED
         self.territory = 8.0 if self.id == "rhino" else 5.0
         self.sounds = SOUNDS.get(self.id, ("bellow", "bellow", "bellow"))
@@ -166,7 +167,7 @@ class Animal(Creature):
         self.repath = 0.0
         self.los_t = 0.0           # when to re-check the straight line to the target
         self.los_clear = True
-        self.alt = 5.0 if sp.flying else 0.0
+        self.alt = (2.4 if sp.id == "bat" else 5.0) if sp.flying else 0.0
         self.land_height = -99 if sp.flying else (-1.4 if "shallows" in sp.habitat else -0.2)
         self.min_height = self.land_height
         size_k = {"tiny": 1.5, "small": 1.2, "medium": 1.0, "large": 0.8, "huge": 0.6}[sp.size]
@@ -406,7 +407,8 @@ class Animal(Creature):
         look = 99.0                                     # never feel further ahead than where it's going
         self.dodge_t -= dt
         if sp.flying:
-            want_alt = 1.0 if (hostile and dist < 7 and self.cooldown <= 0) else 5.0
+            low, cruise = (0.8, 2.4) if sp.id == "bat" else (1.0, 5.0)      # bats flit about under the cave roof
+            want_alt = low if (hostile and dist < 7 and self.cooldown <= 0) else cruise
             self.alt += (want_alt - self.alt) * min(1, dt * 2.5)
         if self.attack_t >= 0:
             self.attack_t += dt
@@ -495,6 +497,9 @@ class Animal(Creature):
             mode = "free"
             if threat is not None:                              # run from the hunter, not from you
                 ang = math.atan2(self.y - threat.y, self.x - threat.x)
+            elif getattr(self, "panic_t", 0) > 0:               # run from the flames
+                ang = math.atan2(self.y - self.panic_from[1], self.x - self.panic_from[0])
+                speed = max(speed, sp.speed * 1.2)
             else:
                 ang = math.atan2(-dy, -dx)
             if sp.id == "dodo":

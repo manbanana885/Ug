@@ -214,5 +214,25 @@ def build():
     print("sfx written to", OUT, "-", len(os.listdir(OUT)), "files")
 
 
+def build_extra():
+    """Later additions (python tools/build_sfx.py extra): writing only these leaves the older sounds untouched."""
+    rng = np.random.default_rng(11)
+    n = lambda d: rng.standard_normal(int(d * SR))
+    # thunder: a sharp crack, then a long rolling rumble
+    crack = highpass(n(0.25), 1800) * np.exp(-t_(0.25) / 0.04)
+    rumble = lowpass(lowpass(n(3.2), 160), 120) * (np.exp(-t_(3.2) / 1.2) * (0.7 + 0.3 * np.sin(2 * np.pi * 1.3 * t_(3.2))))
+    write("thunder", mix((crack * 0.8, 0), (rumble * 6, 0.05)), 0.95)
+    for i, (f0, f1) in enumerate(((5200, 6800), (6000, 4800)), 1):          # bat squeaks
+        c = decay(sweep(f0, f1, 0.05), 0.02)
+        write("squeak_%d" % i, mix((c, 0), (c * 0.7, 0.07), (c * 0.5, 0.13)), 0.45)
+    write("plop", mix((decay(sweep(500, 1400, 0.12), 0.05), 0), (decay(highpass(n(0.2), 2000), 0.03) * 0.3, 0.02)), 0.6)
+    print("extra sfx written")
+
+
 if __name__ == "__main__":
-    build()
+    import sys
+    if "extra" in sys.argv[1:]:
+        build_extra()
+    else:
+        build()
+        build_extra()

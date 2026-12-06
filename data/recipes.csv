@@ -76,3 +76,9 @@ Metalwork,Iron Mace,1,Iron Ore:3;Strong Stick:1;Vine:1;@smelter,the hardest-hitt
 Metalwork,Iron Arrow,4,Iron Ore:1;Short Stick:4;@smelter,shot from a Bow - the best arrows; work it at a smelter
 Tar,Tar,1,Tree Resin:2;@fire,boil tree resin down over a fire (or scoop it up at the tar pits)
 Tar,Tar Arrow,2,Arrow:2;Tar:1,shot from a Bow: whatever it hits is stuck and slowed
+Fishing,Fishing Spear,1,Long Stick:1;Sharp Bone:2;Vine:1,jab fish shadows in the shallows (or throw it)
+Fishing,Bone Hook,1,Small Bone:1;Vine:2;@knife,carry it: Space at the water's edge near fish to cast a line
+Pottery,Clay Pot,1,Clay:3;@smelter,fire clay in a smelter - dig Clay on lake and river banks; keeps meat fresh 3x longer
+Pottery,Stew,1,Clay Pot:1;Raw Meat:2;Red Berry:2;@fire,hearty: feeds and mends a lot - you keep the pot
+Pottery,Stew,1,Clay Pot:1;Raw Fish:2;Red Fruit:1;@fire,fish stew - you keep the pot
+Traps,Sling Turret,1,Strong Stick:3;Bendy Stick:2;Vine:4;Small Hide:1,placed; load it with rocks (Space) and it slings them at predators

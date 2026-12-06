@@ -15,9 +15,12 @@ from .pad import Pad
 from .audio import Music, Sfx
 from . import settings as prefs
 from .world import (Island, SAND, GRASS, JUNGLE, ROCK, WATER, DESERT, OASIS, VOLCANO, LAVA, TARPIT, TAR, GRAVEYARD,
+                    RAINFOREST, PINES, CAVE,
                     BIOME_NAME)
 from .weather import Weather, LABEL as WEATHER_LABEL
 from .extras import ExtrasMixin, QUIRKS, TRAITS
+from .features import FeaturesMixin
+from .ui import text_surface, wrap
 from .entities import blocks
 
 WHITE = (245, 240, 225)
@@ -41,12 +44,13 @@ THROW_COST = 8.0
 STAMINA_HUNGER = 0.08       # hunger lost per point of stamina spent
 REST_REGEN = 14.0           # stamina per second standing still (when well fed)          # seconds of darkness one torch lasts
 ANIMAL_ACTIVE = 75.0        # animals further than this from the player don't think (saves CPU)
-HABITAT = {"beach": SAND, "grassland": GRASS, "jungle": JUNGLE, "rocky": ROCK, "desert": DESERT, "oasis": OASIS,
-           "volcano": VOLCANO, "tarpit": TARPIT, "graveyard": GRAVEYARD}
+HABITAT = {"beach": (SAND,), "grassland": (GRASS,), "jungle": (JUNGLE, RAINFOREST), "rocky": (ROCK,), "desert": (DESERT,),
+           "oasis": (OASIS,), "volcano": (VOLCANO,), "tarpit": (TARPIT,), "graveyard": (GRAVEYARD,), "pines": (PINES,),
+           "cave": (CAVE,)}
 FIRE_WARMTH = 5.0           # metres from a campfire that keep the cold off
 SPAWN = {
     SAND: [("palm", 0.035), ("Spiral Shell", 0.012), ("Flat Rock", 0.004), ("Short Stick", 0.004)],
-    GRASS: [("tree", 0.022), ("palm", 0.004), ("bush", 0.02), ("berry_bush", 0.01), ("grass", 0.07),
+    GRASS: [("grass", 0.24), ("tree", 0.006), ("bush", 0.012), ("berry_bush", 0.008),          # open grassland: tall grass
             ("boulder", 0.006), ("Sharp Rock", 0.008), ("Hard Rock", 0.006), ("Flat Rock", 0.004),
             ("Long Stick", 0.006), ("Short Stick", 0.007), ("Strong Stick", 0.004), ("Pointy Stick", 0.002),
             ("Dry Grass", 0.005)],
@@ -58,6 +62,11 @@ SPAWN = {
              ("Dry Grass", 0.008)],
     OASIS: [("palm", 0.09), ("berry_bush", 0.03), ("grass", 0.06), ("bush", 0.02), ("Red Fruit", 0.02), ("Big Leaf", 0.02),
             ("Vine", 0.015)],
+    RAINFOREST: [("palm", 0.06), ("tree", 0.05), ("bush", 0.07), ("berry_bush", 0.02), ("grass", 0.03), ("Vine", 0.04),
+                 ("Big Leaf", 0.03), ("Red Fruit", 0.012), ("Bendy Stick", 0.008), ("Long Stick", 0.004)],
+    PINES: [("pine", 0.09), ("boulder", 0.008), ("bush", 0.01), ("grass", 0.01), ("Tree Resin", 0.008), ("Long Stick", 0.008),
+            ("Strong Stick", 0.008), ("Short Stick", 0.006)],
+    CAVE: [],
     VOLCANO: [("basalt", 0.05), ("copper_ore", 0.012), ("iron_ore", 0.006), ("Sharp Rock", 0.03), ("Hard Rock", 0.02)],
     LAVA: [],
     TARPIT: [("dead_tree", 0.02), ("bone_pile", 0.015), ("grass", 0.02), ("Small Bone", 0.01), ("Sharp Bone", 0.006)],
@@ -102,7 +111,7 @@ LEASH = 18.0                # local co-op: how far apart two players on one scre
 RESPAWN_TIME = 15.0
 
 
-class Game(ExtrasMixin):
+class Game(ExtrasMixin, FeaturesMixin):
     # per-player state, read through whichever player is current
     messages = _per_player("messages")
     notes = _per_player("notes")
@@ -141,6 +150,7 @@ class Game(ExtrasMixin):
         self.players = []
         self.player = None
         self.init_extras()
+        self.init_features()
         self.level = 1
         self.set_difficulty()
         self.to_title = False       # main.py goes back to the title screen
@@ -262,6 +272,7 @@ class Game(ExtrasMixin):
         self.weather = Weather(self.diff["weather"], self.island_kind())
         self.drops_fx, self.puffs = [], []
         self.reset_island_extras()
+        self.reset_island_features(True)
         pl = Player(me["name"], me["x"], me["y"], me["slot"], me["look"])
         pl.trait = me.get("trait")
         pl.local, pl.pad_slot = True, 0
@@ -306,7 +317,8 @@ class Game(ExtrasMixin):
         otherwise it's a whole new game from Island 1 with new cavemen."""
         old = [(q.name if q.local else None, q.local, q.pad_slot, q) for q in self.players]
         last_look = old[0][3].look if old else None
-        wolves = [(a.owner.name, a.tame_name, a.health / a.max_health) for a in getattr(self, "animals", [])
+        wolves = [(a.owner.name, a.tame_name, a.health / a.max_health, a.sp.id, a.calf, getattr(a, "grow", 0.0))
+                  for a in getattr(self, "animals", [])
                   if getattr(a, "owner", None) is not None and not a.dead] if onward else []
         if onward and old:
             self.level = getattr(self, "level", 1) + 1
@@ -341,6 +353,7 @@ class Game(ExtrasMixin):
         self.puffs = []             # volcano smoke
         self.fires = []             # campfires (predators fear them; checked a lot, so kept apart)
         self.reset_island_extras()
+        self.reset_island_features(bool(onward and old))
         self.populate()
         self.players = []
         if onward and old:
@@ -362,17 +375,21 @@ class Game(ExtrasMixin):
         self.time = DAY_LENGTH * 0.04
         self.populate_animals()
         self.populate_extras()
-        for oname, wname, frac in wolves:                    # tame wolves sail with their humans
+        self.populate_features()
+        for oname, wname, frac, spid, calf, grow in wolves:  # tame beasts and tribe members sail with their humans
             owner = next((q for q in self.players if q.name == oname), self.player)
-            sp = self.species.get("direwolf")
+            sp = self.species_for(spid)
             if sp:
                 wx, wy = self.free_spot_near(owner.x, owner.y)
-                w = Animal(sp, wx, wy)
+                w = Animal(sp, wx, wy, None, calf)
                 w.max_health *= self.diff["beast"]
+                if getattr(sp, "rival", False):
+                    self.toughen(w)
                 w.health = max(0.5, frac) * w.max_health
+                w.grow = grow
                 self.animals.append(w)
                 with self.as_player(owner):
-                    self.tame(w, owner, wname)
+                    self.tame(w, owner, wname, quiet=True)
         self.state = "play"          # play / dead (the whole tribe is down) / won
         self.craft_hit = {"tabs": [], "rows": []}    # clickable rects from the last draw
         self.fade_img = None
@@ -430,7 +447,7 @@ class Game(ExtrasMixin):
             for j in range(3, MAP - 3):
                 if isl.biome[i, j] == SAND and 0.2 < isl.tile_h[i, j] < 0.5:
                     near = isl.biome[i - 2:i + 3, j - 2:j + 3]
-                    if (near == GRASS).any() or (near == JUNGLE).any():
+                    if (near == GRASS).any() or (near == JUNGLE).any() or (near == RAINFOREST).any():
                         cands.append((i + 0.5, j + 0.5))
         random.shuffle(cands)
         for x, y in cands:
@@ -461,7 +478,7 @@ class Game(ExtrasMixin):
             return True
         if h < 0.05:
             return False
-        return self.island.biome_at(x, y) in [HABITAT[k] for k in sp.habitat if k in HABITAT]
+        return self.island.biome_at(x, y) in [b for k in sp.habitat if k in HABITAT for b in HABITAT[k]]
 
     def spawn_group(self, sp, min_dist=30):
         for _ in range(300):
@@ -622,7 +639,7 @@ class Game(ExtrasMixin):
 
     def stamina_max(self):
         """Hunger shrinks the stamina tank: full above 60% hunger, down to 40 when starving."""
-        return 40.0 + 60.0 * min(1.0, self.player.hunger / 60.0)
+        return 40.0 + 60.0 * min(1.0, self.player.hunger / 60.0) + (25.0 if self.blessed("mammoth") else 0.0)
 
     def spend(self, amount):
         """Effort: uses stamina and makes you hungrier."""
@@ -649,7 +666,8 @@ class Game(ExtrasMixin):
         return 3
 
     def darkness(self):
-        return max(self._darkness(), self.eclipse_dark())
+        d = max(self._darkness(), self.eclipse_dark(), self.cave_dark())
+        return d * 0.8 if self.blessed("owl") else d
 
     def _darkness(self):
         ph = (self.time % DAY_LENGTH) / DAY_LENGTH
@@ -687,6 +705,8 @@ class Game(ExtrasMixin):
             a += 0.15
         if self.has_trophy("alpha"):
             a += 0.2
+        if self.blessed("turtle"):
+            a += 0.1
         return min(0.85, a)
 
     def salvage(self, item, keep=0.5):
@@ -988,6 +1008,8 @@ class Game(ExtrasMixin):
         p = self.player
         if p.cooldown > 0 or p.attack_t >= 0:
             return
+        if self.feature_action():
+            return
         w = self.weapon()
         fx, fy = math.cos(p.facing), math.sin(p.facing)
 
@@ -1044,6 +1066,8 @@ class Game(ExtrasMixin):
             pr = best[1]
             p.facing = math.atan2(pr.y - p.y, pr.x - p.x)
             self.interact(pr)
+            return
+        if peaceful is not None and self.recruit(peaceful[1]):
             return
         if peaceful is not None:                             # face to face with one of the other tribe
             r = peaceful[1]
@@ -1431,9 +1455,10 @@ class Game(ExtrasMixin):
             else:
                 self.pickups.append(Pickup(b.item, landed[0], landed[1], delay=0.3))
 
-    PROP_HEIGHT = {"tree": 3.5, "palm": 4.5, "boulder": 2.2, "stump": 0.6, "campfire": 0.7, "basalt": 2.2, "dead_tree": 3.0,
+    PROP_HEIGHT = {"tree": 3.5, "pine": 4.5, "palm": 4.5, "boulder": 2.2, "stump": 0.6, "campfire": 0.7, "basalt": 2.2, "dead_tree": 3.0,
                    "mammoth_skull": 1.4, "ribcage": 1.2, "wall": 1.9, "spike_wall": 1.3,
-                   "gate": 1.6, "big_boulder": 2.0, "copper_ore": 1.4, "iron_ore": 1.4, "totem": 2.3, "paint_rock": 1.8}   # how high a missile can hit them
+                   "gate": 1.6, "big_boulder": 2.0, "copper_ore": 1.4, "iron_ore": 1.4, "totem": 2.3, "paint_rock": 1.8,
+                   "sling_turret": 1.4, "spirit_totem": 3.0, "cave_wall": 3.0, "old_painting": 1.8, "smelter": 2.3}   # how high a missile can hit them
 
     def update_projectiles(self, dt):
         isl = self.island
@@ -1463,7 +1488,7 @@ class Game(ExtrasMixin):
                         continue                           # never your own wolf
                     tall = r.radius * 2.2 + 0.6
                     low = r.alt - 0.8 if r.sp.flying else 0
-                    if low <= above < low + tall and (r.x - pr.x) ** 2 + (r.y - pr.y) ** 2 < (r.radius + 0.35) ** 2:
+                    if low <= above < low + tall and (r.x - pr.x) ** 2 + (r.y - pr.y) ** 2 < (r.radius + getattr(pr, "hit_r", 0.35)) ** 2:
                         self.missile_hit(pr, r)
                         self.hurt_animal(r, pr.dmg, pierce=True)
                         if r in self.animals:              # (hurt_animal already announces a kill)
@@ -1523,6 +1548,8 @@ class Game(ExtrasMixin):
     def interact(self, pr):
         p = self.player
         kind = pr.kind
+        if self.feature_interact(pr):
+            return
         if kind == "berry_bush":
             if pr.cooldown <= 0:
                 self.swing()
@@ -1547,7 +1574,7 @@ class Game(ExtrasMixin):
             if random.random() < 0.5:
                 self.drop("Short Stick", pr.x, pr.y)
             self.remove_prop(pr)
-        elif kind in ("tree", "palm", "dead_tree"):
+        elif kind in ("tree", "palm", "dead_tree", "pine"):
             self.swing()
             pr.flash = 0.12
             axe = self.held_tool("chop")
@@ -1559,7 +1586,9 @@ class Game(ExtrasMixin):
                 self.spend(WORK_COST)
                 self.sfx.play("chop", 0.9)
                 if pr.hits >= 3:
-                    self.drop("Big Log", pr.x, pr.y, {"tree": 3, "palm": 2, "dead_tree": 1}[kind])
+                    self.drop("Big Log", pr.x, pr.y, {"tree": 3, "palm": 2, "dead_tree": 1, "pine": 3}[kind])
+                    if kind == "pine":
+                        self.drop("Tree Resin", pr.x, pr.y, random.randint(1, 2))      # pines are full of resin
                     if kind == "tree":
                         if random.random() < 0.6:
                             self.drop("Tree Resin", pr.x, pr.y)
@@ -1575,6 +1604,9 @@ class Game(ExtrasMixin):
                 if kind == "dead_tree":                     # dry, brittle wood
                     for _ in range(2):
                         self.drop(weighted([("Long Stick", 3), ("Short Stick", 3), ("Strong Stick", 1)]), pr.x, pr.y)
+                elif kind == "pine":
+                    for _ in range(2):
+                        self.drop(weighted([("Long Stick", 3), ("Short Stick", 2), ("Strong Stick", 1), ("Tree Resin", 1)]), pr.x, pr.y)
                 elif kind == "tree":
                     for _ in range(2):
                         self.drop(weighted(TREE_DROPS), pr.x, pr.y)
@@ -1930,7 +1962,7 @@ class Game(ExtrasMixin):
 
     def beaver_fells_tree(self, b):
         for t in self.props_near(b.x, b.y, 3):
-            if t.kind in ("tree", "palm") and math.hypot(t.x - b.x, t.y - b.y) < 2.5:
+            if t.kind in ("tree", "palm", "pine") and math.hypot(t.x - b.x, t.y - b.y) < 2.5:
                 self.remove_prop(t)
                 self.add_prop(Prop("stump", t.x, t.y))
                 self.drop("Big Log", t.x, t.y, 2)
@@ -2039,6 +2071,7 @@ class Game(ExtrasMixin):
                         c.angry = max(c.angry, 5)
         if a.health <= 0:
             self.kills.add(sp.id)                                # for the cave paintings
+            self.feature_kill(sp)
             self.kill_animal(a)
 
     def kill_animal(self, a):
@@ -2054,7 +2087,7 @@ class Game(ExtrasMixin):
                     continue
                 n = max(1, n // 3)
             self.drop(name, a.x, a.y, n, spread=a.radius)
-        self.say("The %s falls!" % a.name, GOLD)
+        self.say("%s falls!" % (a.name if getattr(a, "title", None) else "The " + a.name), GOLD)
         self.sfx.play(sp.sounds[2], 0.9, (a.x, a.y), self)
         if getattr(a, "boss", False):
             self.drop("Alpha Trophy", a.x, a.y, 1, spread=a.radius)
@@ -2112,6 +2145,9 @@ class Game(ExtrasMixin):
         p.health = 0
         p.dead = True
         p.crafting = False
+        if getattr(p, "riding", None) is not None:
+            self.dismount(p)
+        p.cast, p.sink = None, 0.0
         p.respawn_t = RESPAWN_TIME
         self.sfx.play("grunt_death", 1.0)
         if all(q.dead for q in self.players):
@@ -2364,6 +2400,8 @@ class Game(ExtrasMixin):
             self.say("%s is full." % p.name, GREY)
             return
         p.take(food)
+        if info.get("empty"):
+            p.add(info["empty"])                # the pot is kept
         p.hunger = min(100, p.hunger + info["food"] * glut)
         p.thirst = min(100.0, p.thirst + {"Red Fruit": 10, "Red Berry": 3}.get(food, 0))   # juicy
         if info.get("mend") and p.wound > 0:
@@ -2453,6 +2491,7 @@ class Game(ExtrasMixin):
                     self.remove_prop(f)
             pr = self.add_prop(Prop(place, *spot))
             pr.facing = self.place_facing(place)
+            pr.owner = p
             p.crafting = False
             self.say("%s built %s!" % (p.name, rc.result), GOLD)
             self.sfx.play("craft", 0.8)
@@ -2742,6 +2781,9 @@ class Game(ExtrasMixin):
             sp *= 0.3                                       # stuck in the tar
             if moving:
                 self.note("tar", "Sticky tar! You can barely move.", RED)
+        sp = self.feature_speed(p, sp, moving, dt)
+        if p.dead:
+            return
         p.cur_speed = sp                                    # (net guests predict their own movement with this)
         if moving:
             ox, oy = p.x, p.y
@@ -2758,6 +2800,9 @@ class Game(ExtrasMixin):
                 self.spend(RUN_COST * dt * (1.2 if p.trait == "Swift" else 1.0) * (0.75 if self.has_trophy("tusk") else 1.0))
         else:
             p.anim = "idle"
+        p.ride_moving = bool(moving)
+        if getattr(p, "riding", None) is not None:
+            p.anim = "idle"                                 # sitting up on its back
         cap = self.stamina_max()
         if not moving and p.attack_t < 0:                  # catching your breath (slower when hungry)
             p.stamina = min(cap, p.stamina + REST_REGEN * (0.4 + 0.6 * p.hunger / 100) * dt *
@@ -2783,6 +2828,8 @@ class Game(ExtrasMixin):
                 self.say("%s is %s!" % (p.name, "starving" if starve >= 3 else "very hungry" if starve == 2 else "hungry"), RED)
         self.update_torch(dt)
         self.update_weather(dt)
+        if p.poison_t > 0 and self.blessed("snake"):
+            p.poison_t = 0.0
         if p.poison_t > 0:
             p.poison_t -= dt
             p.health -= dt * 2.0
@@ -2833,6 +2880,8 @@ class Game(ExtrasMixin):
         else:
             self.island.draw(scr, cam)
         self.draw_sparkles()
+        self.draw_fish()
+        self.draw_flood()
 
         # gather what's on screen
         ents = [e for e in self.props_near(p.x, p.y, 24)]
@@ -2845,7 +2894,10 @@ class Game(ExtrasMixin):
             z = self.island.ground(e.x, e.y)
             sx, sy = cam.to_screen(e.x, e.y, z)
             if -400 < sx < WIDTH + 400 and -100 < sy < HEIGHT + 600:
-                vis.append((cam.depth(e.x, e.y), sx, sy, e))
+                d = cam.depth(e.x, e.y)
+                if isinstance(e, Player) and self.ride_lift(e):
+                    d += 0.05                                       # the rider draws over the mount
+                vis.append((d, sx, sy, e))
         vis.sort(key=lambda v: v[0])
         for _, sx, sy, e in vis:
             if e.shadow:
@@ -2864,6 +2916,11 @@ class Game(ExtrasMixin):
                 lift = e.alt * cam.ppu * COS_E
             elif isinstance(e, Animal) and getattr(e, "stuck_pit", None) is not None:
                 lift = -0.35 * cam.ppu * COS_E                # down among the stakes
+            elif isinstance(e, Player) and self.ride_lift(e):
+                lift = self.ride_lift(e) * cam.ppu * COS_E
+            elif isinstance(e, Player) and getattr(e, "sink", 0) > 0 and not e.alt:
+                self.draw_sinking(e, fr, sx, sy)
+                continue
             elif isinstance(e, Player) and (e.alt > 0 or e.tumble):
                 lift = e.alt * cam.ppu * COS_E               # ragdoll: tumble through the air, then lie flat
                 img = fr.flash() if e.flash > 0 else fr.img
@@ -2897,6 +2954,7 @@ class Game(ExtrasMixin):
 
         self.draw_weather()
         self.draw_night(vis)
+        self.draw_bolts()
         hurt = max([q.hurt_t for q in self.local_players] + [0])
         if hurt > 0:
             v = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
@@ -2906,6 +2964,7 @@ class Game(ExtrasMixin):
             self.fade_img.set_alpha(int(255 * min(1, self.fade_t / 0.25)))
             scr.blit(self.fade_img, (0, 0))
         self.draw_hud()
+        self.draw_feature_alerts()
         crafter = next((q for q in self.local_players if q.crafting), None)
         if crafter is not None:
             with self.as_player(crafter):
@@ -3126,15 +3185,14 @@ class Game(ExtrasMixin):
                 pygame.draw.circle(self.screen, col, (fx, fy - 3 * math.sin(self.time * 17)),
                                    rad * (1 + 0.15 * math.sin(self.time * 29 + rad)))
 
-    def text(self, s, pos, font=None, color=WHITE, center=False, shadow=True):
+    def text(self, s, pos, font=None, color=WHITE, center=False, shadow=True, plate=False):
+        """shadow: a dark outline round the letters; plate: a dark panel behind (for text over the world)."""
         font = font or self.font
-        img = font.render(s, True, color)
-        r = img.get_rect(center=pos) if center else img.get_rect(topleft=pos)
-        if shadow:
-            sh = font.render(s, True, (0, 0, 0))
-            self.screen.blit(sh, r.move(2, 2))
+        img = text_surface(s, font, color, shadow, plate)
+        pad = (12 if plate else 0) + (2 if shadow else 0), (4 if plate else 0) + (2 if shadow else 0)
+        r = img.get_rect(center=pos) if center else img.get_rect(topleft=(pos[0] - pad[0], pos[1] - pad[1]))
         self.screen.blit(img, r)
-        return r
+        return r.inflate(-2 * pad[0], -2 * pad[1])
 
     def bar(self, x, y, w, frac, color, label):
         pygame.draw.rect(self.screen, (15, 12, 9), (x, y, w, 16), border_radius=4)
@@ -3321,6 +3379,7 @@ class Game(ExtrasMixin):
             lines.append(("Smoke  -%.1f stamina/s" % (e["smoke"] * 1.5), (190, 180, 170)))
         if e["wet"] > 0.1:
             lines.append(("Wet %d%%" % (e["wet"] * 100) + ("  (sheltered)" if e["shelter"] else ""), (130, 180, 240)))
+        lines += self.feature_hud_lines()
         h = 34 + 18 * len(lines)
         panel = pygame.Surface((w, h), pygame.SRCALPHA)
         panel.fill((*PANEL, 200))
@@ -3411,6 +3470,7 @@ class Game(ExtrasMixin):
             pygame.draw.polygon(scr, (40, 20, 10), [(fx - 5, fy + 4), (fx + 5, fy + 4), (fx, fy - 8)])
             pygame.draw.polygon(scr, (255, 110 + int(70 * flick), 30), [(fx - 4, fy + 3), (fx + 4, fy + 3), (fx, fy - 7)])
             pygame.draw.polygon(scr, (255, 230, 120), [(fx - 2, fy + 3), (fx + 2, fy + 3), (fx, fy - 2)])
+        self.draw_feature_minimap(cx, cy, k)
         for q in self.players:
             if q.dead:
                 continue
@@ -3427,21 +3487,27 @@ class Game(ExtrasMixin):
         if self.intro_t > 0 and locs:
             a = min(1, self.intro_t / 1.5)
             names = " & ".join(q.name for q in locs)
-            for i, (s, f, c) in enumerate(((names, self.huge, GOLD),
-                                            (("wake%s up on a strange island." % ("" if len(locs) > 1 else "s")) if self.level == 1 else
-                                             ("wash%s up on Island %d. It looks wilder here..." % ("" if len(locs) > 1 else "es", self.level)),
-                                             self.big, WHITE),
-                                            ((QUIRKS[self.quirk][0] + ": " + QUIRKS[self.quirk][1]) if self.quirk else
-                                             "Gather, craft, survive the beasts... and build a Wooden Raft to escape.", self.font, WHITE),
-                                            ("Personality: " + " / ".join("%s the %s (%s)" % (q.name, q.trait, TRAITS[q.trait])
-                                                                          for q in locs if q.trait), self.small, GREY))):
-                img = f.render(s, True, c)
-                img.set_alpha(int(255 * a))
-                sh = f.render(s, True, (0, 0, 0))
-                sh.set_alpha(int(200 * a))
-                r = img.get_rect(center=(WIDTH / 2, HEIGHT * 0.28 + i * 52))
-                scr.blit(sh, r.move(3, 3))
-                scr.blit(img, r)
+            rows = [(names, self.huge, GOLD, 4),
+                    (("wake%s up on a strange island." % ("" if len(locs) > 1 else "s")) if self.level == 1 else
+                     ("wash%s up on Island %d. It looks wilder here..." % ("" if len(locs) > 1 else "es", self.level)),
+                     self.big, WHITE, 10),
+                    ((QUIRKS[self.quirk][0] + ": " + QUIRKS[self.quirk][1]) if self.quirk else
+                     "Gather, craft, survive the beasts... and build a Wooden Raft to escape.", self.font, WHITE, 14)]
+            for q in locs:                                  # each caveman's personality on its own line
+                if q.trait:
+                    rows.append(("%s the %s: %s" % (q.name, q.trait, TRAITS[q.trait]), self.font, (240, 215, 150), 4))
+            imgs = [(text_surface(s, f, c), gap) for s, f, c, gap in rows]
+            w = max(i.get_width() for i, _ in imgs) + 70
+            h = sum(i.get_height() + gap for i, gap in imgs) + 36
+            card = pygame.Surface((w, h), pygame.SRCALPHA)
+            pygame.draw.rect(card, (22, 17, 12, 200), (0, 0, w, h), border_radius=14)
+            pygame.draw.rect(card, (*GOLD, 120), (0, 0, w, h), 2, border_radius=14)
+            y = 18
+            for img, gap in imgs:
+                card.blit(img, ((w - img.get_width()) / 2, y))
+                y += img.get_height() + gap
+            card.set_alpha(int(255 * a))
+            scr.blit(card, card.get_rect(center=(WIDTH / 2, HEIGHT * 0.33)))
 
     def draw_player_hud(self, idx, n, guide_top):
         """One local player's panels: player 1 on the left, player 2 on the right."""
@@ -3529,11 +3595,12 @@ class Game(ExtrasMixin):
         # messages
         mx_ = WIDTH / 2 + 140 if n == 1 else (WIDTH * 0.68 if right else WIDTH * 0.32)
         y = min(strip_top, eq_top + 40) - 24
-        for text, t, color in reversed(p.messages):
-            self.text(text, (mx_, y), self.font, color, center=True)
-            y -= 24
+        for text, t, color in (reversed(p.messages) if self.state == "play" else ()):   # (not over the end screen)
+            self.text(text, (mx_, y), self.font, color, center=True, plate=True)
+            y -= 28
         if p.dead and self.state == "play":
-            self.text("%s is down - back in %d" % (p.name, max(0, p.respawn_t) + 1), (mx_, HEIGHT * 0.45), self.big, RED, center=True)
+            self.text("%s is down - back in %d" % (p.name, max(0, p.respawn_t) + 1), (mx_, HEIGHT * 0.45), self.big, RED, center=True,
+                      plate=True)
 
     def draw_craft(self):
         scr = self.screen
@@ -3688,20 +3755,21 @@ class Game(ExtrasMixin):
             sub = "Made it to Island %d, and survived %d day%s there." % (self.level, days, "s" if days > 1 else "")
             cause = self.death_cause(p)
             if cause:
-                self.text("Killed by %s." % cause, (WIDTH / 2, HEIGHT * 0.38 - 50), self.big, (240, 170, 120), center=True)
+                self.text("Killed by %s." % cause, (WIDTH / 2, HEIGHT * 0.38 - 56), self.big, (240, 170, 120), center=True,
+                          plate=True)
             col = RED
         else:
             title, sub = "%s SAILS AWAY!" % p.name.upper(), "Escaped Island %d on day %d. Next stop: Island %d." % (
                 self.level, days, self.level + 1)
             col = GOLD
-        self.text(title, (WIDTH / 2, HEIGHT * 0.38), self.huge, col, center=True)
-        self.text(sub, (WIDTH / 2, HEIGHT * 0.38 + 64), self.big, WHITE, center=True)
+        self.text(title, (WIDTH / 2, HEIGHT * 0.38), self.huge, col, center=True, plate=True)
+        self.text(sub, (WIDTH / 2, HEIGHT * 0.38 + 64), self.big, WHITE, center=True, plate=True)
         if self.end_t > 1.0:
             key = "A" if self.pad.active else "R"
             line = ("Press %s to paddle on to Island %d (it'll be harder)" % (key, self.level + 1) if self.state == "won"
                     else "Press %s for a new caveman, back on Island 1" % key)
             if self.client is not None:
                 line = "Waiting for the host..."
-            self.text(line, (WIDTH / 2, HEIGHT * 0.38 + 120), self.font, WHITE, center=True)
+            self.text(line, (WIDTH / 2, HEIGHT * 0.38 + 116), self.font, WHITE, center=True, plate=True)
         if self.state == "won":
             self.draw_voyage(HEIGHT * 0.38 + 160)
