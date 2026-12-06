@@ -1,0 +1,2951 @@
+{
+ "_meta": {
+  "ppu": 48,
+  "elevation": 45,
+  "dirs": 8
+ },
+ "caveman_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "raptor": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   224,
+   176
+  ],
+  "anchor": [
+   112.0,
+   111.758787847868
+  ]
+ },
+ "palm_0": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   320,
+   384
+  ],
+  "anchor": [
+   160.0,
+   290.4292639411674
+  ]
+ },
+ "tree_0": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   288,
+   320
+  ],
+  "anchor": [
+   144.0,
+   238.06458864299486
+  ]
+ },
+ "caveman": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   128,
+   160
+  ],
+  "anchor": [
+   64.0,
+   107.15290039756343
+  ],
+  "density": 1
+ },
+ "caveman_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   192,
+   192
+  ],
+  "anchor": [
+   96.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_axe": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "palm_1": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   320,
+   384
+  ],
+  "anchor": [
+   160.0,
+   290.4292639411674
+  ]
+ },
+ "tree_1": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   288,
+   320
+  ],
+  "anchor": [
+   144.0,
+   238.06458864299486
+  ]
+ },
+ "bush": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   112
+  ],
+  "anchor": [
+   64.0,
+   69.57645019878171
+  ]
+ },
+ "berry_bush": {
+  "dirs": 8,
+  "anims": {
+   "full": 1,
+   "empty": 1
+  },
+  "size": [
+   128,
+   112
+  ],
+  "anchor": [
+   64.0,
+   69.57645019878171
+  ]
+ },
+ "grass": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   80,
+   64
+  ],
+  "anchor": [
+   40.0,
+   40.48528137423857
+  ]
+ },
+ "boulder_0": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   176,
+   144
+  ],
+  "anchor": [
+   88.0,
+   85.57645019878171
+  ]
+ },
+ "boulder_1": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   176,
+   144
+  ],
+  "anchor": [
+   88.0,
+   85.57645019878171
+  ]
+ },
+ "stump": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   80,
+   72
+  ],
+  "anchor": [
+   40.0,
+   42.78822509939086
+  ]
+ },
+ "campfire": {
+  "dirs": 8,
+  "anims": {
+   "idle": 3
+  },
+  "size": [
+   112,
+   112
+  ],
+  "anchor": [
+   56.0,
+   66.18233764908629
+  ]
+ },
+ "lean_to": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   224,
+   192
+  ],
+  "anchor": [
+   112.0,
+   116.36467529817257
+  ]
+ },
+ "wooden_raft": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   256,
+   224
+  ],
+  "anchor": [
+   128.0,
+   142.54701294725885
+  ]
+ },
+ "item_sharp_rock": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_flat_rock": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_hard_rock": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_long_stick": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_short_stick": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_strong_stick": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bendy_stick": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_pointy_stick": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_vine": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_dry_grass": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_big_leaf": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_red_fruit": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_red_berry": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_spiral_shell": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_raw_meat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_cooked_meat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_small_hide": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_sharp_bone": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_small_bone": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_sharp_tooth": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tree_resin": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_big_log": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_spiked_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_wooden_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_stone_axe": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_stone_pick": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_stone_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_torch": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_hide_wrap": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_hide_armor": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "caveman_rock": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "item_sling": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_atlatl": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "animal_compy": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   112,
+   112
+  ],
+  "anchor": [
+   56.0,
+   64.55316362523249
+  ],
+  "density": 1.0
+ },
+ "animal_dilo": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   280,
+   288
+  ],
+  "anchor": [
+   140.0,
+   175.36159995918575
+  ],
+  "density": 1.0
+ },
+ "animal_utah": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   360,
+   352
+  ],
+  "anchor": [
+   180.0,
+   213.06370904267408
+  ],
+  "density": 1.0
+ },
+ "animal_trex": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   304,
+   296
+  ],
+  "anchor": [
+   152.0,
+   182.21265450092992
+  ],
+  "density": 0.5
+ },
+ "animal_ptera": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   288,
+   248
+  ],
+  "anchor": [
+   144.0,
+   124.0
+  ],
+  "density": 1.0
+ },
+ "animal_spino": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   304,
+   304
+  ],
+  "anchor": [
+   152.0,
+   189.06370904267408
+  ],
+  "density": 0.5
+ },
+ "animal_direwolf": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   168,
+   176
+  ],
+  "anchor": [
+   84.0,
+   106.53185452133704
+  ],
+  "density": 1.0
+ },
+ "animal_smilodon": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   115.95738179220912
+  ],
+  "density": 1.0
+ },
+ "animal_cavebear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   200,
+   224
+  ],
+  "anchor": [
+   100.0,
+   140.5105454174416
+  ],
+  "density": 1.0
+ },
+ "animal_hyena": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   107.95738179220912
+  ],
+  "density": 1.0
+ },
+ "animal_megalania": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   344,
+   272
+  ],
+  "anchor": [
+   172.0,
+   148.82974543784871
+  ],
+  "density": 1.0
+ },
+ "animal_galli": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   144,
+   160
+  ],
+  "anchor": [
+   72.0,
+   97.10632725046496
+  ],
+  "density": 1.0
+ },
+ "animal_para": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   192,
+   200
+  ],
+  "anchor": [
+   96.0,
+   124.23396360482536
+  ],
+  "density": 0.5
+ },
+ "animal_pachy": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   248,
+   264
+  ],
+  "anchor": [
+   124.0,
+   160.5105454174416
+  ],
+  "density": 1.0
+ },
+ "animal_trike": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   200,
+   192
+  ],
+  "anchor": [
+   100.0,
+   117.3829090630812
+  ],
+  "density": 0.5
+ },
+ "animal_stego": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   224,
+   232
+  ],
+  "anchor": [
+   112.0,
+   143.08501814656952
+  ],
+  "density": 0.5
+ },
+ "animal_ankylo": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   184,
+   160
+  ],
+  "anchor": [
+   92.0,
+   92.82974543784871
+  ],
+  "density": 0.5
+ },
+ "animal_bronto": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   360,
+   400
+  ],
+  "anchor": [
+   180.0,
+   257.0210908348832
+  ],
+  "density": 0.5
+ },
+ "animal_mammoth": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   344,
+   408
+  ],
+  "anchor": [
+   172.0,
+   263.8721453766274
+  ],
+  "density": 1.0
+ },
+ "animal_rhino": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   272,
+   288
+  ],
+  "anchor": [
+   136.0,
+   176.78712723005782
+  ],
+  "density": 1.0
+ },
+ "animal_sloth": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   256,
+   304
+  ],
+  "anchor": [
+   128.0,
+   193.34029085529033
+  ],
+  "density": 1.0
+ },
+ "animal_glypto": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   224,
+   224
+  ],
+  "anchor": [
+   112.0,
+   133.3829090630812
+  ],
+  "density": 1.0
+ },
+ "animal_elk": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   200,
+   280
+  ],
+  "anchor": [
+   100.0,
+   187.04239993877863
+  ],
+  "density": 1.0
+ },
+ "animal_boar": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   144,
+   152
+  ],
+  "anchor": [
+   72.0,
+   90.2552727087208
+  ],
+  "density": 1.0
+ },
+ "animal_beaver": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   136,
+   136
+  ],
+  "anchor": [
+   68.0,
+   79.40421816697665
+  ],
+  "density": 1.0
+ },
+ "animal_dodo": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   112,
+   120
+  ],
+  "anchor": [
+   56.0,
+   74.2552727087208
+  ],
+  "density": 1.0
+ },
+ "item_claw": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_big_claw": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_scale": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_thick_scale": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_dinosaur_hide": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_big_hide": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_thick_hide": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_big_bone": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_horn": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tusk": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_plate": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_giant_tooth": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_long_feather": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_colorful_feather": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tusk_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_claw_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_horn_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tooth_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_claw_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_scale_wrap": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_hide_shirt": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_scale_armor": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_plate_armor": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_feather_hat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "mammoth_skull": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   208,
+   160
+  ],
+  "anchor": [
+   104.0,
+   96.97056274847714
+  ],
+  "density": 1
+ },
+ "ribcage": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   192,
+   144
+  ],
+  "anchor": [
+   96.0,
+   85.57645019878171
+  ],
+  "density": 1
+ },
+ "bone_pile": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   96,
+   80
+  ],
+  "anchor": [
+   48.0,
+   43.39411254969543
+  ],
+  "density": 1
+ },
+ "dead_tree_0": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   192,
+   224
+  ],
+  "anchor": [
+   96.0,
+   156.12346314604056
+  ],
+  "density": 1
+ },
+ "dead_tree_1": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   192,
+   224
+  ],
+  "anchor": [
+   96.0,
+   156.12346314604056
+  ],
+  "density": 1
+ },
+ "desert_shrub": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   80,
+   72
+  ],
+  "anchor": [
+   40.0,
+   42.78822509939086
+  ],
+  "density": 1
+ },
+ "basalt_0": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   176,
+   144
+  ],
+  "anchor": [
+   88.0,
+   85.57645019878171
+  ],
+  "density": 1
+ },
+ "basalt_1": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   176,
+   144
+  ],
+  "anchor": [
+   88.0,
+   85.57645019878171
+  ],
+  "density": 1
+ },
+ "item_fur_cloak": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_leaf_hat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "caveman_redbeard": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   136,
+   176
+  ],
+  "anchor": [
+   68.0,
+   115.15290039756343
+  ],
+  "density": 1
+ },
+ "caveman_elder": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   128,
+   160
+  ],
+  "anchor": [
+   64.0,
+   107.15290039756343
+  ],
+  "density": 1
+ },
+ "caveman_cavewoman": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   128,
+   160
+  ],
+  "anchor": [
+   64.0,
+   107.15290039756343
+  ],
+  "density": 1
+ },
+ "caveman_brute": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   136,
+   176
+  ],
+  "anchor": [
+   68.0,
+   115.15290039756343
+  ],
+  "density": 1
+ },
+ "caveman_youngster": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   128,
+   160
+  ],
+  "anchor": [
+   64.0,
+   107.15290039756343
+  ],
+  "density": 1
+ },
+ "caveman_redbeard_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_redbeard_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   208,
+   208
+  ],
+  "anchor": [
+   104.0,
+   134.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_redbeard_rock": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_redbeard_axe": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_elder_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_elder_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   192,
+   192
+  ],
+  "anchor": [
+   96.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_elder_rock": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_elder_axe": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_cavewoman_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_cavewoman_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   192,
+   192
+  ],
+  "anchor": [
+   96.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_cavewoman_rock": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_cavewoman_axe": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_brute_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_brute_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   208,
+   208
+  ],
+  "anchor": [
+   104.0,
+   134.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_brute_rock": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_brute_axe": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_youngster_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_youngster_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   192,
+   192
+  ],
+  "anchor": [
+   96.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_youngster_rock": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_youngster_axe": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "item_boomerang": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "caveman_boomerang": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_redbeard_boomerang": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_elder_boomerang": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_cavewoman_boomerang": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_brute_boomerang": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "wall": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   176,
+   208
+  ],
+  "anchor": [
+   88.0,
+   134.54701294725885
+  ],
+  "density": 1
+ },
+ "item_stone_hammer": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "caveman_youngster_boomerang": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "spike_pit": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   160,
+   128
+  ],
+  "anchor": [
+   80.0,
+   70.78822509939086
+  ],
+  "density": 1
+ },
+ "grass_hut": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   256,
+   272
+  ],
+  "anchor": [
+   128.0,
+   176.72935059634514
+  ],
+  "density": 1
+ },
+ "item_grass_skirt": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "drying_rack": {
+  "dirs": 8,
+  "anims": {
+   "empty": 1,
+   "full": 1
+  },
+  "size": [
+   144,
+   176
+  ],
+  "anchor": [
+   72.0,
+   115.15290039756343
+  ],
+  "density": 1
+ },
+ "gate": {
+  "dirs": 8,
+  "anims": {
+   "shut": 1,
+   "open": 1
+  },
+  "size": [
+   176,
+   224
+  ],
+  "anchor": [
+   88.0,
+   145.94112549695427
+  ],
+  "density": 1
+ },
+ "paint_rock": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   144,
+   208
+  ],
+  "anchor": [
+   72.0,
+   134.54701294725885
+  ],
+  "density": 1
+ },
+ "totem": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   112,
+   240
+  ],
+  "anchor": [
+   56.0,
+   160.72935059634514
+  ],
+  "density": 1
+ },
+ "item_water_skin": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_full_water_skin": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_rotten_meat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_smoked_meat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bola": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tar": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tar_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_fang_necklace": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_claw_necklace": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tusk_charm": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_alpha_trophy": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_arrow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_fire_arrow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "spring": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   96
+  ],
+  "anchor": [
+   64.0,
+   51.39411254969543
+  ],
+  "density": 1
+ },
+ "caveman_bow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_redbeard_bow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   192,
+   208
+  ],
+  "anchor": [
+   96.0,
+   134.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_elder_bow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_cavewoman_bow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_brute_bow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   192,
+   208
+  ],
+  "anchor": [
+   96.0,
+   134.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_youngster_bow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_meat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_redbeard_meat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_elder_meat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_cavewoman_meat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_brute_meat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_youngster_meat": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3,
+   "throw": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "item_meat_bait": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "spike_wall": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   123.15290039756343
+  ],
+  "density": 1
+ }
+}

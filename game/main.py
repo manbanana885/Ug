@@ -1,0 +1,103 @@
+"""Ug - entry point.  Run:  python -m game.main"""
+import sys
+import pygame
+
+from .config import WIDTH, HEIGHT, FPS, TITLE
+
+
+def run_game(screen, game):
+    """Play until the player quits to the title (returns a message to show there, or None)."""
+    from .menus import waiting_screen
+    clock = pygame.time.Clock()
+    while True:
+        dt = min(clock.tick(FPS) / 1000.0, 0.05)
+        c = game.client
+        if c is not None and c.state != "playing":                 # joining: wait for the host's island
+            for ev in pygame.event.get():
+                if ev.type == pygame.QUIT:
+                    c.leave()
+                    pygame.quit()
+                    sys.exit()
+                if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+                    c.leave()
+                    return None
+            c.poll(game)
+            if c.error:
+                return c.error
+            waiting_screen(screen, game.sprites, "Saying hello to the host..." if c.state == "hello" else "Waiting for the island...")
+            continue
+        for ev in pygame.event.get():
+            if ev.type == pygame.QUIT:      # closing the window still quits straight away
+                game.quit = True
+            else:
+                pad_keys = game.pad.translate(ev, game)   # controller buttons -> (player slot, matching key)
+                game.handle(ev)              # keyboard / mouse belong to player 1
+                for slot, k in pad_keys:
+                    if slot == "join":
+                        game.join_local(k)   # a spare controller pressed START: another player drops in
+                    else:
+                        game.handle(k, slot)
+        for slot, k in game.pad.update(dt, game):  # left stick scrolling menus
+            game.handle(k, slot)
+        if game.quit or game.to_title:
+            if game.host is not None:
+                game.host.close()
+            if game.client is not None:
+                game.client.leave()
+            pygame.mixer.music.fadeout(400)
+            if game.quit:
+                pygame.quit()
+                sys.exit()
+            return None
+        game.update(dt)
+        if game.client is not None and game.client.error:
+            pygame.mixer.music.fadeout(400)
+            return game.client.error
+        game.draw()
+        pygame.display.flip()
+
+
+def main():
+    pygame.init()
+    from . import settings
+    # SCALED keeps the game at 1280x720 and scales it (sharply, letterboxed) to any window or monitor
+    flags = pygame.SCALED | (pygame.FULLSCREEN if settings.load()["fullscreen"] else 0)
+    screen = pygame.display.set_mode((WIDTH, HEIGHT), flags)
+    pygame.display.set_caption(TITLE)
+    from .sprites import SpriteBank
+    from .game import Game
+    from .menus import title_screen, join_screen
+    from .netplay import NetHost, NetClient
+    try:
+        from pygame._sdl2 import controller
+        controller.init()
+    except ImportError:
+        pass
+    sprites = SpriteBank()
+    message = None
+    while True:
+        choice = title_screen(screen, sprites, message)
+        message = None
+        if choice == "quit":
+            break
+        if choice == "join":
+            picked = join_screen(screen, sprites)
+            if not picked:
+                continue
+            conn, game_name, player_name = picked
+            game = Game(screen, sprites, client=NetClient(conn, game_name, player_name))
+        elif choice == "host":
+            try:
+                host = NetHost()
+            except OSError as ex:
+                message = "Couldn't start hosting: %s" % ex
+                continue
+            game = Game(screen, sprites, host=host)
+        else:
+            game = Game(screen, sprites)
+        message = run_game(screen, game)
+    pygame.quit()
+
+
+if __name__ == "__main__":
+    main()

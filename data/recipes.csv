@@ -1,0 +1,52 @@
+category,result,qty,ingredients,notes
+# Adapted from spreadsheets.ods (Recepies). Ingredients: "Name:count;Name:count". Every ingredient must be an item in game/items.py.
+Weapons,Club,1,Strong Stick:1,
+Weapons,Spiked Club,1,Strong Stick:1;Sharp Rock:3;Vine:3,
+Weapons,Wooden Spear,1,Pointy Stick:1;Sharp Rock:1;Vine:2,long reach
+Weapons,Bone Knife,1,Sharp Bone:1;Short Stick:1;Vine:1,
+Weapons,Sling,1,Vine:2;Small Hide:1,carry it: rocks fly further and hit harder
+Weapons,Atlatl,1,Long Stick:1;Strong Stick:1;Vine:1,carry it: spears fly further and hit harder
+Weapons,Boomerang,1,Strong Stick:1,throw it: curves out and comes back
+Weapons,Pointy Stick,1,Long Stick:1;@knife,whittle a stick - needs any knife (not used up); a weak spear
+Weapons,Bone Club,1,Big Bone:1;Vine:1,
+Weapons,Claw Club,1,Big Claw:2;Strong Stick:1;Vine:2,heavy: cracks armour
+Weapons,Tusk Club,1,Tusk:1;Strong Stick:1;Vine:2,heavy: cracks armour
+Weapons,Bone Spear,1,Big Bone:1;Strong Stick:1;Vine:1,throwable
+Weapons,Horn Spear,1,Horn:1;Long Stick:1;Vine:2,throwable
+Weapons,Claw Knife,1,Claw:2;Short Stick:1;Vine:1,
+Weapons,Tooth Knife,1,Giant Tooth:1;Short Stick:1;Vine:1,
+Tools,Stone Knife,1,Sharp Rock:1;Short Stick:1;Vine:1,
+Tools,Stone Axe,1,Sharp Rock:1;Strong Stick:1;Vine:2,chops trees
+Tools,Stone Pick,1,Sharp Rock:1;Strong Stick:1;Vine:2,breaks boulders
+Tools,Stone Hammer,1,Hard Rock:1;Short Stick:1;Vine:1,breaks walls and boulders
+Fire & Cooking,Torch,1,Long Stick:1;Dry Grass:2;Tree Resin:1,light at night
+Fire & Cooking,Campfire,1,Short Stick:5;Strong Stick:2;Hard Rock:4,placed; cooks meat
+Shelter & Storage,Lean-To,1,Strong Stick:4;Big Leaf:6;Vine:4,placed; sleep through the night
+Shelter & Storage,Grass Hut,1,Dry Grass:10;Strong Stick:6;Vine:4,placed; sleep (heals more than a lean-to); keeps rain and snow off and halves the cold
+Shelter & Storage,Wall,1,Big Log:3,placed; blocks everything - break it with an axe or hammer
+Traps,Spike Wall,1,Pointy Stick:3,placed; blocks beasts and spikes anything that bumps into it - but breaks much sooner than a wall
+Traps,Spike Pit,1,Pointy Stick:9,placed; big beasts get spiked crossing it - smaller ones fall in and die
+Clothing & Armor,Hide Wrap,1,Small Hide:1;Vine:2,less damage taken
+Clothing & Armor,Scale Wrap,1,Scale:4;Vine:2,less damage taken
+Clothing & Armor,Hide Shirt,1,Big Hide:1;Sharp Bone:1;Vine:2,less damage taken
+Clothing & Armor,Hide Armor,1,Thick Hide:3;Vine:4,much less damage taken
+Clothing & Armor,Scale Armor,1,Thick Scale:3;Dinosaur Hide:1;Vine:4,much less damage taken
+Clothing & Armor,Bone Plate Armor,1,Bone Plate:3;Thick Hide:1;Vine:4,the best protection
+Clothing & Armor,Feather Hat,1,Long Feather:4;Colorful Feather:2;Vine:2,animals notice you later
+Clothing & Armor,Fur Cloak,1,Big Hide:1;Thick Hide:1;Vine:2,warmest: keeps out cold and wet
+Clothing & Armor,Leaf Hat,1,Big Leaf:4;Vine:1,shade: halves the heat
+Clothing & Armor,Grass Skirt,1,Dry Grass:8;Vine:2,breezy: keeps off some of the heat
+Other,Wooden Raft,1,Big Log:5;Vine:8,placed on a beach; escape the island
+Weapons,Bow,1,Bendy Stick:2;Vine:1,hold it to shoot arrows (throw button) - long range
+Weapons,Arrow,3,Short Stick:2;Sharp Rock:1,shot from a Bow; often found again where they land
+Weapons,Fire Arrow,2,Arrow:2;Tree Resin:1;Dry Grass:1,shot first from a Bow: sets the target area alight
+Weapons,Bola,1,Hard Rock:3;Vine:3,throw it: tangles legs - even fast runners stop
+Weapons,Tar Spear,1,Wooden Spear:1;Tar:2,sticky: whatever it hits is slowed (scoop tar at the tar pits)
+Tools,Water Skin,1,Small Hide:1;Vine:1,fill it at fresh water (lake or oasis); drink it later
+Fire & Cooking,Drying Rack,1,Long Stick:4;Vine:3;Hard Rock:3,placed; hang raw meat - smoked meat never spoils
+Shelter & Storage,Gate,1,Big Log:2;Strong Stick:2;Vine:3,placed; a wall that cavemen (and tame wolves) can walk through
+Trophies,Fang Necklace,1,Sharp Tooth:3;Vine:1,carry it: predators are warier of you
+Trophies,Claw Necklace,1,Big Claw:2;Vine:1,carry it: hit 20% harder
+Trophies,Tusk Charm,1,Tusk:1;Vine:1,carry it: get your breath back faster and run longer
+Other,Painting Rock,1,Flat Rock:3;Red Berry:4;Small Bone:1,placed; paint the beasts you've killed - each kind makes the tribe hit harder
+Other,Big Raft,1,Big Log:8;Vine:12;Big Hide:2,placed on a beach; choose your next island and arrive rested

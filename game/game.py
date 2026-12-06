@@ -1,0 +1,3491 @@
+"""Game state, rules and drawing."""
+import contextlib
+import math
+import random
+
+import pygame
+
+from .camera import Camera
+from .config import WIDTH, HEIGHT, MAP, DAY_LENGTH, OCEAN_DEEP, SIN_E, COS_E
+from .entities import Prop, Pickup, Player, Projectile, Boomerang
+from .fauna import (Animal, find_path, load_species, FIXED_GROUPS, SIZE_GROUPS, SIZE_FIGHT, DEFEND_HERD, CALVES,
+                    CHARGE_HIT_KNOCK, SIZE_RANK, PACK_HUNTERS)
+from .items import ITEMS, FIST, MISSILE, ROCK_ORDER, LURE_MEAT, LURE_FRUIT, load_recipes, random_name, has_need
+from .pad import Pad
+from .audio import Music, Sfx
+from . import settings as prefs
+from .world import (Island, SAND, GRASS, JUNGLE, ROCK, WATER, DESERT, OASIS, VOLCANO, LAVA, TARPIT, TAR, GRAVEYARD,
+                    BIOME_NAME)
+from .weather import Weather, LABEL as WEATHER_LABEL
+from .extras import ExtrasMixin, QUIRKS, TRAITS
+from .entities import blocks
+
+WHITE = (245, 240, 225)
+INK = (28, 22, 16)
+PANEL = (34, 27, 20)
+GOLD = (236, 196, 92)
+RED = (205, 62, 48)
+GREEN = (126, 196, 90)
+GREY = (150, 140, 125)
+PLAYER_COLORS = ((236, 196, 92), (120, 200, 255), (150, 230, 120), (240, 140, 200))
+
+# chance per tile of spawning each thing, by biome (ground items are scaled by ITEM_DENSITY)
+ITEM_DENSITY = 0.25
+TORCH_BURN = 150.0
+# stamina
+RUN_MULT = 1.5              # running speed vs walking
+RUN_COST = 11.0             # stamina per second while running
+SWING_COST = 6.0            # per attack / harvest swing
+WORK_COST = 6.0             # extra for chopping trees and breaking boulders
+THROW_COST = 8.0
+STAMINA_HUNGER = 0.08       # hunger lost per point of stamina spent
+REST_REGEN = 14.0           # stamina per second standing still (when well fed)          # seconds of darkness one torch lasts
+ANIMAL_ACTIVE = 75.0        # animals further than this from the player don't think (saves CPU)
+HABITAT = {"beach": SAND, "grassland": GRASS, "jungle": JUNGLE, "rocky": ROCK, "desert": DESERT, "oasis": OASIS,
+           "volcano": VOLCANO, "tarpit": TARPIT, "graveyard": GRAVEYARD}
+FIRE_WARMTH = 5.0           # metres from a campfire that keep the cold off
+SPAWN = {
+    SAND: [("palm", 0.035), ("Spiral Shell", 0.012), ("Flat Rock", 0.004), ("Short Stick", 0.004)],
+    GRASS: [("tree", 0.022), ("palm", 0.004), ("bush", 0.02), ("berry_bush", 0.01), ("grass", 0.07),
+            ("boulder", 0.006), ("Sharp Rock", 0.008), ("Hard Rock", 0.006), ("Flat Rock", 0.004),
+            ("Long Stick", 0.006), ("Short Stick", 0.007), ("Strong Stick", 0.004), ("Pointy Stick", 0.002),
+            ("Dry Grass", 0.005)],
+    JUNGLE: [("tree", 0.10), ("palm", 0.008), ("bush", 0.05), ("berry_bush", 0.018), ("grass", 0.02),
+             ("Vine", 0.02), ("Big Leaf", 0.014), ("Long Stick", 0.008), ("Strong Stick", 0.008),
+             ("Bendy Stick", 0.006), ("Red Fruit", 0.006), ("Short Stick", 0.006), ("Pointy Stick", 0.003)],
+    ROCK: [("boulder", 0.035), ("Sharp Rock", 0.03), ("Hard Rock", 0.03), ("Flat Rock", 0.02), ("grass", 0.02)],
+    DESERT: [("desert_shrub", 0.03), ("dead_tree", 0.006), ("boulder", 0.004), ("Flat Rock", 0.006), ("Sharp Rock", 0.004),
+             ("Dry Grass", 0.008)],
+    OASIS: [("palm", 0.09), ("berry_bush", 0.03), ("grass", 0.06), ("bush", 0.02), ("Red Fruit", 0.02), ("Big Leaf", 0.02),
+            ("Vine", 0.015)],
+    VOLCANO: [("basalt", 0.05), ("Sharp Rock", 0.03), ("Hard Rock", 0.02)],
+    LAVA: [],
+    TARPIT: [("dead_tree", 0.02), ("bone_pile", 0.015), ("grass", 0.02), ("Small Bone", 0.01), ("Sharp Bone", 0.006)],
+    TAR: [],
+    GRAVEYARD: [("mammoth_skull", 0.011), ("ribcage", 0.011), ("bone_pile", 0.025), ("Big Bone", 0.02), ("Small Bone", 0.02),
+                ("Tusk", 0.004)],
+}
+TREE_DROPS = [("Long Stick", 3), ("Short Stick", 3), ("Strong Stick", 2), ("Bendy Stick", 2), ("Pointy Stick", 1),
+              ("Vine", 3), ("Big Leaf", 2)]
+
+
+def weighted(table):
+    total = sum(w for _, w in table)
+    r = random.uniform(0, total)
+    for name, w in table:
+        r -= w
+        if r <= 0:
+            return name
+    return table[-1][0]
+
+
+def radial_light(radius, color=(255, 255, 255)):
+    """A pool of light: `color` in the middle fading smoothly to transparent (blended over the night tint)."""
+    s = pygame.Surface((radius * 2, radius * 2), pygame.SRCALPHA)
+    steps = 64
+    for k in range(steps, 0, -1):
+        t = k / steps
+        a = int(255 * (1 - t) ** 1.3 * min(1.0, (1 - t) * 4))
+        pygame.draw.ellipse(s, (*color, a), (radius * (1 - t), radius * (1 - t), radius * 2 * t, radius * 2 * t))
+    return pygame.transform.smoothscale(s, (radius * 2, int(radius * 2 * SIN_E)))
+
+
+def _per_player(name):
+    """A Game attribute that really lives on the current player (see Game.as_player)."""
+    return property(lambda self: getattr(self.player, name), lambda self, v: setattr(self.player, name, v))
+
+
+FEMALE_NAMES = {"Nia", "Uma", "Tika", "Brea", "Kira", "Zia", "Runa", "Mira", "Tala", "Luma", "Suki", "Nara", "Kiva",
+                "Yara", "Oona", "Tula", "Rika", "Muna", "Vela", "Zuna"}
+MALE_LOOKS = ("classic", "redbeard", "elder", "brute", "youngster")
+LEASH = 18.0                # local co-op: how far apart two players on one screen can get
+RESPAWN_TIME = 15.0
+
+
+class Game(ExtrasMixin):
+    # per-player state, read through whichever player is current
+    messages = _per_player("messages")
+    notes = _per_player("notes")
+    slot_flash = _per_player("slot_flash")
+    step_frame = _per_player("step_frame")
+    wound_tip = _per_player("wound_tip")
+    craft_tab = _per_player("craft_tab")
+    craft_pick = _per_player("craft_pick")
+    craft_scroll = _per_player("craft_scroll")
+    expo = _per_player("expo")
+    burn_t = _per_player("burn_t")
+    hurt_t = _per_player("hurt_t")
+
+    def __init__(self, screen, sprites, host=None, client=None):
+        self.screen = screen
+        self.sprites = sprites
+        self.recipes = load_recipes()
+        self.species = load_species()
+        self.font = pygame.font.SysFont("trebuchetms,arial", 18)
+        self.small = pygame.font.SysFont("trebuchetms,arial", 14)
+        self.big = pygame.font.SysFont("trebuchetms,arial", 30, bold=True)
+        self.huge = pygame.font.SysFont("georgia,trebuchetms,arial", 64, bold=True)
+        self.shadows = {}
+        self.lights = {}
+        self.menu = None            # None, or the highlighted option of the Esc menu
+        self.quit = False           # set when the player confirms quitting; main.py exits
+        self.pad = Pad()
+        self.prefs = prefs.load()
+        self.music = Music(self.prefs["music"])
+        self.sfx = Sfx(self.music)
+        self.sfx.set_enabled(self.prefs["sfx"])
+        self.sfx.router = self.route_sound
+        self.host = host            # NetHost when hosting a net game
+        self.client = client        # NetClient when playing in someone else's game
+        self.players = []
+        self.player = None
+        self.init_extras()
+        self.level = 1
+        self.set_difficulty()
+        self.to_title = False       # main.py goes back to the title screen
+        self.loading("Waking up...")
+        # pickups are drawn at 1.35x (placeables at 1x); see Pickup.frame
+        self.sprites.preload({ITEMS[i]["sprite"]: (1.0, 1.35) for i in ITEMS if not ITEMS[i].get("place")})
+        if client is None:
+            self.new_run()
+
+    # ------------------------------------------------------------------ players
+    @property
+    def networked(self):
+        return self.host is not None or self.client is not None
+
+    @property
+    def local_players(self):
+        return [q for q in self.players if q.local]
+
+    @contextlib.contextmanager
+    def as_player(self, pl):
+        """Run game code on behalf of one player (actions, survival, an animal biting them...)."""
+        prev = self.player
+        self.player = pl
+        try:
+            yield pl
+        finally:
+            # (a new island replaces everyone: don't hand back a caveman who no longer exists)
+            if prev in self.players or not self.players:
+                self.player = prev
+            else:
+                self.player = self.local_players[0] if self.local_players else self.players[0]
+
+    def player_for_slot(self, pad_slot):
+        return next((q for q in self.local_players if q.pad_slot == pad_slot), None)
+
+    @staticmethod
+    def pick_look(name, taken=()):
+        if name in FEMALE_NAMES:
+            return "cavewoman"
+        free = [l for l in MALE_LOOKS if l not in taken] or list(MALE_LOOKS)
+        return random.choice(free)
+
+    def make_player(self, name=None, slot=None, local=True, look=None, avoid=()):
+        name = name or random_name()
+        slot = slot if slot is not None else next(i for i in range(4) if i not in [q.slot for q in self.players])
+        look = look or self.pick_look(name, [q.look for q in self.players] + list(avoid))
+        anchor = next((q for q in self.players if not q.dead), None)
+        if anchor:
+            x, y = self.free_spot_near(anchor.x, anchor.y)
+        else:
+            x, y = self.find_start()
+        pl = Player(name, x, y, slot, look)
+        pl.trait = self.pick_trait()
+        pl.local = local
+        pl.facing = math.atan2(MAP / 2 - y, MAP / 2 - x)
+        self.players.append(pl)
+        for asset in self.look_assets(look):
+            self.sprites.warm(asset)
+        return pl
+
+    def look_assets(self, look):
+        base = ["caveman", "caveman_club", "caveman_spear", "caveman_rock", "caveman_axe", "caveman_boomerang",
+                "caveman_bow", "caveman_meat"]
+        return [b if look == "classic" else b.replace("caveman", "caveman_" + look, 1) for b in base]
+
+    def free_spot_near(self, x, y):
+        for _ in range(40):
+            a, r = random.uniform(0, 6.28), random.uniform(1.2, 3.0)
+            px, py = x + math.cos(a) * r, y + math.sin(a) * r
+            if self.island.height(px, py) > 0.05 and not self.blocked(px, py, 0.5) and not self.island.hazard_at(px, py):
+                return px, py
+        return x, y
+
+    def join_local(self, controller_id):
+        """A spare controller pressed START: a new tribe member drops in on this screen."""
+        if self.client is not None or self.state != "play" or len(self.players) >= 4:
+            return
+        used = {q.pad_slot for q in self.local_players}
+        pad_slot = next(i for i in range(1, 4) if i not in used)
+        self.pad.owner[controller_id] = pad_slot
+        pl = self.make_player()
+        pl.pad_slot = pad_slot
+        self.say_all("%s joins the tribe!" % pl.name, GOLD)
+        self.sfx.play("grunt_win", 0.7)
+
+    def say_all(self, text, color=WHITE):
+        for q in self.players:
+            with self.as_player(q):
+                self.say(text, color)
+
+    def route_sound(self, name, vol, pos):
+        """Sfx.play asks this first. Hosting: sounds for a net guest go to them (False = don't play here)."""
+        if self.host is None:
+            return True
+        cur = self.player
+        if pos is None:
+            if cur is not None and not cur.local:
+                cur.sounds.append((name, vol, None))
+                return False
+            return True
+        for q in self.players:
+            if not q.local and abs(q.x - pos[0]) < 30 and abs(q.y - pos[1]) < 30:
+                q.sounds.append((name, vol, (round(pos[0], 1), round(pos[1], 1))))
+        return any(abs(q.x - pos[0]) < 30 and abs(q.y - pos[1]) < 30 for q in self.local_players)
+
+    def load_net_world(self, seed, now, me, size=1.0, level=1, quirk=None):
+        """A guest: build the host's island from its seed. Everything that moves arrives in snapshots."""
+        self.loading("Paddling to the island...")
+        self.seed = seed
+        self.level = level
+        self.quirk = quirk
+        self.set_difficulty()
+        self.island_size = size
+        self.sprites.set_snow(self.quirk == "winter")
+        self.island = Island(seed, size, self.island_kind())
+        self.cam = Camera(self.sprites.ppu)
+        self.grid, self.props, self.pickups, self.animals, self.spits, self.projectiles, self.fires = {}, [], [], [], [], [], []
+        self.shake, self.animal_timer, self.last_roar = 0.0, 0.0, -99.0
+        self.weather = Weather(self.diff["weather"], self.island_kind())
+        self.drops_fx, self.puffs = [], []
+        self.reset_island_extras()
+        pl = Player(me["name"], me["x"], me["y"], me["slot"], me["look"])
+        pl.trait = me.get("trait")
+        pl.local, pl.pad_slot = True, 0
+        self.players = [pl]
+        self.player = pl
+        for asset in self.look_assets(pl.look):
+            self.sprites.warm(asset)
+        self.time = now
+        self.state = "play"
+        self.craft_hit = {"tabs": [], "rows": []}
+        self.fade_img, self.fade_t, self.intro_t, self.end_t = None, 0.0, 6.0, 0.0
+        self.sparkles = []
+        mm = self.island.minimap(170)
+        self.minimaps = [pygame.transform.rotate(mm, -k * 45) for k in range(8)]
+        self.cam.focus(pl.x, pl.y, self.island.ground(pl.x, pl.y))
+        self.island.prewarm(self.cam)
+
+    # ------------------------------------------------------------------ setup
+    def loading(self, text):
+        self.screen.fill((20, 16, 12))
+        img = self.big.render(text, True, GOLD)
+        self.screen.blit(img, img.get_rect(center=(WIDTH / 2, HEIGHT / 2)))
+        pygame.display.flip()
+        pygame.event.pump()
+
+    def set_difficulty(self):
+        """Each island is harder than the last: more and tougher beasts, scarcer stuff, wilder weather."""
+        L = self.level - 1
+        self.diff = {"animals": 1 + 0.25 * L,          # population
+                     "beast": 1 + 0.12 * L,            # animal health and damage
+                     "aggr": min(3, L // 2),           # predators get bolder every couple of islands
+                     "items": max(0.5, 1 - 0.08 * L),  # ground items
+                     "weather": 1 + 0.2 * L,           # bad weather likelier, and its stamina drain
+                     "hunger": 1 + 0.06 * L}
+        if self.quirk == "storm":
+            self.diff["weather"] += 0.8
+        if self.quirk == "tiny":
+            self.diff["animals"] *= 1.6
+
+    def new_run(self, seed=None, onward=False, quirk=None, big=False):
+        """A new island. onward=True: the tribe sailed here and keeps its cavemen and belongings (and it's harder);
+        otherwise it's a whole new game from Island 1 with new cavemen."""
+        old = [(q.name if q.local else None, q.local, q.pad_slot, q) for q in self.players]
+        last_look = old[0][3].look if old else None
+        wolves = [(a.owner.name, a.tame_name, a.health / a.max_health) for a in getattr(self, "animals", [])
+                  if getattr(a, "owner", None) is not None and not a.dead] if onward else []
+        if onward and old:
+            self.level = getattr(self, "level", 1) + 1
+            name = old[0][3].name
+            self.quirk = quirk
+        else:
+            self.level = 1
+            name = random_name()                    # a new game: a new caveman (and a new look)
+            self.quirk = None
+            self.kills, self.painted = set(), set()
+        self.set_difficulty()
+        self.loading("%s dreams of an island..." % name if self.level == 1 else "Paddling to Island %d..." % self.level)
+        self.seed = seed if seed is not None else random.randrange(1 << 30)
+        L = self.level
+        size_rng = random.Random(self.seed ^ 0x51ED)
+        self.island_size = size_rng.uniform(min(0.9, 0.68 + 0.03 * L), 1.0)   # sizes vary (later ones tend bigger)
+        random.seed(self.seed)
+        self.sprites.set_snow(self.quirk == "winter")
+        self.island = Island(self.seed, self.island_size, self.island_kind())
+        self.cam = Camera(self.sprites.ppu)
+        self.grid = {}
+        self.props = []
+        self.pickups = []
+        self.animals = []
+        self.spits = []
+        self.shake = 0.0
+        self.animal_timer = 0.0
+        self.last_roar = -99.0
+        self.projectiles = []
+        self.weather = Weather(self.diff["weather"], self.island_kind())
+        self.drops_fx = []          # rain streaks / snowflakes / ash (screen space)
+        self.puffs = []             # volcano smoke
+        self.fires = []             # campfires (predators fear them; checked a lot, so kept apart)
+        self.reset_island_extras()
+        self.populate()
+        self.players = []
+        if onward and old:
+            self.player = self.make_player(name, 0, look=old[0][3].look)
+            self.carry_over(old[0][3], self.player, big)
+        else:
+            self.player = self.make_player(name, 0, avoid=(last_look,) if last_look else ())
+        for oname, olocal, opad, oplayer in old[1:]:          # the rest of the tribe comes along to the new island
+            if onward:
+                q = self.make_player(oplayer.name, local=olocal, look=oplayer.look)
+                self.carry_over(oplayer, q, big)
+            else:
+                q = self.make_player(None if olocal else oplayer.name, local=olocal)   # net guests keep the name they typed
+            q.pad_slot = opad
+            if not olocal:
+                q.net_id = getattr(oplayer, "net_id", None)
+        sx, sy = self.player.x, self.player.y
+        self.cam.focus(sx, sy, self.island.ground(sx, sy))
+        self.time = DAY_LENGTH * 0.04
+        self.populate_animals()
+        self.populate_extras()
+        for oname, wname, frac in wolves:                    # tame wolves sail with their humans
+            owner = next((q for q in self.players if q.name == oname), self.player)
+            sp = self.species.get("direwolf")
+            if sp:
+                wx, wy = self.free_spot_near(owner.x, owner.y)
+                w = Animal(sp, wx, wy)
+                w.max_health *= self.diff["beast"]
+                w.health = max(0.5, frac) * w.max_health
+                self.animals.append(w)
+                with self.as_player(owner):
+                    self.tame(w, owner, wname)
+        self.state = "play"          # play / dead (the whole tribe is down) / won
+        self.craft_hit = {"tabs": [], "rows": []}    # clickable rects from the last draw
+        self.fade_img = None
+        self.fade_t = 0.0
+        self.intro_t = 6.0
+        self.end_t = 0.0
+        self.sparkles = []
+        mm = self.island.minimap(170)
+        self.minimaps = [pygame.transform.rotate(mm, -k * 45) for k in range(8)]
+        self.loading("Carving the island...")
+        self.island.prewarm(self.cam)
+        if self.host is not None:
+            self.host.new_world(self)
+
+    def add_prop(self, p):
+        if p.kind == "campfire":
+            self.fires.append(p)
+        self.props.append(p)
+        self.grid.setdefault((int(p.x), int(p.y)), []).append(p)
+        return p
+
+    def remove_prop(self, p):
+        if p in self.fires:
+            self.fires.remove(p)
+        p.dead = True
+        self.props.remove(p)
+        self.grid[(int(p.x), int(p.y))].remove(p)
+
+    def populate(self):
+        isl = self.island
+        for i in range(2, MAP - 2):
+            for j in range(2, MAP - 2):
+                b = int(isl.biome[i, j])
+                if b == WATER:
+                    continue
+                for thing, chance in SPAWN[b]:
+                    if thing in ITEMS:
+                        chance *= ITEM_DENSITY * self.diff["items"]
+                    chance *= self.quirk_spawn_mult(thing)
+                    if random.random() < chance:
+                        x, y = i + random.uniform(0.1, 0.9), j + random.uniform(0.1, 0.9)
+                        if thing in ITEMS:
+                            self.pickups.append(Pickup(thing, x, y))
+                        else:
+                            if isl.height(x, y) < 0.15 or self.blocked(x, y, 0.9):
+                                continue
+                            self.add_prop(Prop(thing, x, y))
+                        break
+
+    def find_start(self):
+        """A beach spot next to grass, roughly facing the island's middle."""
+        isl = self.island
+        cands = []
+        for i in range(3, MAP - 3):
+            for j in range(3, MAP - 3):
+                if isl.biome[i, j] == SAND and 0.2 < isl.tile_h[i, j] < 0.5:
+                    near = isl.biome[i - 2:i + 3, j - 2:j + 3]
+                    if (near == GRASS).any() or (near == JUNGLE).any():
+                        cands.append((i + 0.5, j + 0.5))
+        random.shuffle(cands)
+        for x, y in cands:
+            if not self.blocked(x, y, 0.6):
+                return x, y
+        return MAP / 2, MAP / 2
+
+    # ------------------------------------------------------------------ animals: spawning
+    def groups_wanted(self, sp):
+        if sp.id in FIXED_GROUPS:
+            return FIXED_GROUPS[sp.id] * min(1.0, self.quirk_species_mult(sp))
+        base = SIZE_GROUPS.get(sp.size, 0.6) * self.land / 10000 * 0.6
+        if sp.night_hunter:
+            base *= 1.5 if self.is_night() else 0.6       # the night brings the hunters out
+        base *= self.diff["animals"] * self.quirk_species_mult(sp)
+        return base
+
+    def populate_animals(self):
+        self.land = int((self.island.biome != WATER).sum())
+        for sp in self.species.values():
+            want = self.groups_wanted(sp)
+            for _ in range(int(want) + (1 if random.random() < want % 1 else 0)):
+                self.spawn_group(sp, min_dist=30)
+
+    def habitat_ok(self, sp, x, y):
+        h = self.island.height(x, y)
+        if "shallows" in sp.habitat and -1.2 < h < -0.1:
+            return True
+        if h < 0.05:
+            return False
+        return self.island.biome_at(x, y) in [HABITAT[k] for k in sp.habitat if k in HABITAT]
+
+    def spawn_group(self, sp, min_dist=30):
+        for _ in range(300):
+            x, y = random.uniform(4, MAP - 4), random.uniform(4, MAP - 4)
+            if not self.habitat_ok(sp, x, y):
+                continue
+            if self.player_dist(x, y) < min_dist:
+                continue
+            fire = self.nearest_fire(x, y)
+            if fire and fire[2] < 16 and sp.fire != "unafraid":
+                continue
+            herd = []
+            for k in range(random.randint(*sp.group)):
+                ax, ay = x + random.uniform(-3, 3) * (k > 0), y + random.uniform(-3, 3) * (k > 0)
+                if (sp.flying or self.habitat_ok(sp, ax, ay)) and not self.blocked(ax, ay, sp.radius * 0.5):
+                    a = Animal(sp, ax, ay, herd)
+                    a.max_health = a.health = a.health * self.diff["beast"]
+                    a.stag = k == 0 or random.random() < 0.3
+                    self.apply_quirk_to_animal(a)
+                    herd.append(a)
+            if herd and sp.id in CALVES and random.random() < 0.6:
+                calf = Animal(sp, x + 1.5, y + 1.5, herd, calf=True)
+                self.apply_quirk_to_animal(calf)
+                herd.append(calf)
+            self.animals.extend(herd)
+            return herd
+        return None
+
+    def player_dist(self, x, y):
+        return min([math.hypot(x - q.x, y - q.y) for q in self.players] + [1e9])
+
+    def maintain_animals(self):
+        """Every few seconds: top up species that are short (out of sight), thin out extra night hunters at dawn."""
+        herds = {}
+        for a in self.animals:
+            herds.setdefault(a.sp.id, set()).add(id(a.herd))
+        for sp in self.species.values():
+            have = len(herds.get(sp.id, ()))
+            want = self.groups_wanted(sp)
+            if have < int(want):
+                self.spawn_group(sp, min_dist=40)
+            elif sp.night_hunter and have > want + 1:
+                far = [a for a in self.animals if a.sp is sp and self.player_dist(a.x, a.y) > 40]
+                if far:
+                    herd = far[0].herd
+                    self.animals = [a for a in self.animals if a.herd is not herd]
+
+    # ------------------------------------------------------------------ queries
+    def props_near(self, x, y, r):
+        out = []
+        for i in range(int(x - r), int(x + r) + 1):
+            for j in range(int(y - r), int(y + r) + 1):
+                cell = self.grid.get((i, j))
+                if cell:
+                    out.extend(cell)
+        return out
+
+    def blocked(self, x, y, r, ignore=None):
+        for p in self.props_near(x, y, r + 1):
+            if blocks(p, ignore) and p is not ignore and (x - p.x) ** 2 + (y - p.y) ** 2 < (p.solid + r) ** 2:
+                return True
+        return False
+
+    def nearest_fire(self, x, y, within=20):
+        """(x, y, distance) of the closest campfire within `within` metres, or None."""
+        best = None
+        for p in self.fires:
+            d = math.hypot(p.x - x, p.y - y)
+            if d < within and (best is None or d < best[2]):
+                best = (p.x, p.y, d)
+        for b in self.blazes:                       # wildfires scare beasts (and warm you) too
+            if abs(b["x"] - x) < within and abs(b["y"] - y) < within:
+                d = math.hypot(b["x"] - x, b["y"] - y)
+                if d < within and (best is None or d < best[2]):
+                    best = (b["x"], b["y"], d)
+        return best
+
+    def torch_lit(self):
+        return self.player.torch_time > 0 and self.darkness() > 0.25
+
+    def update_torch(self, dt):
+        """Torches light themselves at dusk, burn while it's dark, and are snuffed (not used up) at dawn."""
+        p = self.player
+        if self.darkness() <= 0.25:
+            return
+        if p.torch_time <= 0 and p.count("Torch"):
+            p.take("Torch")
+            p.torch_time = TORCH_BURN
+            self.say("%s lights a torch." % p.name, GOLD)
+            self.sfx.play("torch_light", 0.8)
+        if p.torch_time > 0:
+            p.torch_time -= dt * (1 + 0.6 * self.weather.mix["rain"])      # rain sputters it
+            if p.torch_time <= 0:
+                p.torch_time = 0.0
+                self.sfx.play("torch_out", 0.8)
+                self.say("The torch burns out!" + ("" if p.count("Torch") else " Predators grow bold..."), RED)
+
+    def update_weather(self, dt):
+        """What the weather (and the ground) is doing to you: wet, cold, heat, smoke - and lava."""
+        p = self.player
+        b = self.island.biome_at(p.x, p.y)
+        night = self.is_night()
+        cur = self.weather.update(dt, b, night)
+        m = self.weather.mix
+        shelter = any((q.kind == "lean_to" and math.hypot(q.x - p.x, q.y - p.y) < 1.8) or
+                      (q.kind == "grass_hut" and math.hypot(q.x - p.x, q.y - p.y) < 2.2) for q in self.props_near(p.x, p.y, 3))
+        in_hut = any(q.kind == "grass_hut" and math.hypot(q.x - p.x, q.y - p.y) < 2.2 for q in self.props_near(p.x, p.y, 3))
+        fire = self.nearest_fire(p.x, p.y)
+        warm_fire = fire is not None and fire[2] < FIRE_WARMTH
+        in_water = self.island.height(p.x, p.y) < 0
+        rain = 0.0 if shelter else m["rain"]
+        if in_water:
+            p.wet = 1.0
+        elif rain > 0.3:
+            p.wet = min(1.0, p.wet + 0.12 * rain * dt)
+        else:
+            p.wet = max(0.0, p.wet - (0.02 + 0.15 * m["hot"] + (0.3 if warm_fire else 0.0)) * dt)
+        warmth = max([ITEMS[i].get("warmth", 0) for i in p.inv] + [0])
+        shade = max([ITEMS[i].get("shade", 0) for i in p.inv] + [0])
+        cold = m["cold"] + 1.5 * m["snow"] * (0 if shelter else 1) + 0.8 * p.wet * (1 - m["hot"])
+        if night and b in (ROCK, DESERT, GRAVEYARD):
+            cold += 0.25                                     # chilly nights up high and in the desert
+        cold *= 1 - warmth
+        if in_hut:
+            cold *= 0.5                                      # out of the wind
+        if self.torch_lit():
+            cold *= 0.75
+        if warm_fire:
+            cold = 0.0
+        heat = m["hot"] + (0.8 if b in (LAVA, VOLCANO) else 0.0)
+        heat *= 1 - shade
+        if in_water or b == OASIS:
+            heat *= 0.4
+        smoke = m["smoke"]
+        sev = self.diff["weather"]                        # later islands: the same weather bites harder
+        cold, heat, smoke = cold * sev, heat * sev, smoke * sev
+        drain = cold * 3.0 + heat * 2.5 + smoke * 1.5
+        if drain > 0.05:
+            p.stamina = max(0.0, p.stamina - drain * dt)
+            p.hunger = max(0.0, p.hunger - cold * 0.04 * dt)          # shivering burns food
+        if cold > 0.5:
+            self.note("cold", "Brrr! The cold drains stamina. Fur clothes or a campfire will warm you.", (170, 200, 255))
+        if heat > 0.6:
+            self.note("heat", "Phew, it's hot! Heat drains stamina. A Leaf Hat or a dip in water helps.", (255, 190, 110))
+        if smoke > 0.5:
+            self.note("smoke", "Cough! The smoke saps your stamina.", GREY)
+        if b == LAVA:                                        # don't
+            p.health -= 30 * dt
+            self.blame("lava")
+            p.flash = 0.1
+            self.burn_t -= dt
+            if self.burn_t <= 0:
+                self.burn_t = 1.0
+                self.say("It burns! Get out of the lava!", RED)
+                self.sfx.play("grunt_hurt", 0.9)
+        self.expo = {"weather": cur, "biome": b, "cold": cold, "heat": heat, "smoke": smoke, "wet": p.wet,
+                     "fire": warm_fire, "shelter": shelter, "drain": drain, "warmth": warmth, "shade": shade}
+
+    def stamina_max(self):
+        """Hunger shrinks the stamina tank: full above 60% hunger, down to 40 when starving."""
+        return 40.0 + 60.0 * min(1.0, self.player.hunger / 60.0)
+
+    def spend(self, amount):
+        """Effort: uses stamina and makes you hungrier."""
+        p = self.player
+        p.stamina = max(0.0, p.stamina - amount)
+        p.hunger = max(0.0, p.hunger - amount * STAMINA_HUNGER)
+        if p.stamina <= 0 and not p.exhausted:
+            p.exhausted = True
+            self.note("tired", "%s is exhausted! Stand still to get your breath back." % p.name, RED)
+
+    def tired_factor(self):
+        """Low stamina slows you down: full speed above 30, 60% when empty."""
+        return 0.6 + 0.4 * min(1.0, self.player.stamina / 30.0)
+
+    def hunger_damage(self):
+        """Health lost per second from hunger: 1 at 50% and below, 2 at 25% and below, 3 when empty."""
+        h = self.player.hunger
+        if h > 50:
+            return 0
+        if h > 25:
+            return 1
+        if h > 0:
+            return 2
+        return 3
+
+    def darkness(self):
+        return max(self._darkness(), self.eclipse_dark())
+
+    def _darkness(self):
+        ph = (self.time % DAY_LENGTH) / DAY_LENGTH
+        if self.quirk == "night":                   # a short day: most of the cycle is night
+            ph = ph * 0.6 / 0.25 if ph < 0.25 else 0.6 + (ph - 0.25) * 0.4 / 0.75
+        if ph < 0.6:
+            return 0.0
+        if ph < 0.7:
+            return (ph - 0.6) / 0.1
+        if ph < 0.92:
+            return 1.0
+        return 1 - (ph - 0.92) / 0.08
+
+    def is_night(self):
+        return self.darkness() > 0.5
+
+    def day(self):
+        return int(self.time // DAY_LENGTH) + 1
+
+    def say(self, text, color=WHITE):
+        if self.player is None:
+            return
+        self.messages.append([text, 3.5, color])
+        self.messages = self.messages[-5:]
+        if not self.player.local:                   # a net guest: it goes out with their next snapshot
+            self.player.msg_out.append((text, list(color)))
+
+    def weapon(self):
+        p = self.player
+        return ITEMS[p.equipped] if p.equipped else FIST
+
+    def armor(self):
+        a = max([ITEMS[i].get("armor", 0) for i in self.player.inv] + [0])
+        if self.trait() == "Tough":
+            a += 0.15
+        if self.has_trophy("alpha"):
+            a += 0.2
+        return min(0.85, a)
+
+    def held_tool(self, *kinds):
+        """The tool in hand if it does one of these jobs (no more switching weapons for you)."""
+        p = self.player
+        if p.equipped and ITEMS[p.equipped].get("tool") in kinds:
+            return p.equipped
+        return None
+
+    def tool_hint(self, kinds, job):
+        owned = next((i for i in self.player.inv if ITEMS[i].get("tool") in kinds), None)
+        if owned:
+            return self.note("hold_" + job, "Hold your %s to %s (1 / 2 or D-pad up / down)." % (owned, job), GOLD)
+        return False
+
+    def bare_hand_hurt(self, dmg, what):
+        """Thumping trees and rocks with your fists hurts."""
+        p = self.player
+        if p.equipped is not None:
+            return
+        p.health -= dmg
+        self.blame("punching %s with bare hands" % what)
+        p.flash = 0.12
+        p.hurt_t = 0.25
+        self.sfx.play("grunt_hurt", 0.7)
+        if not self.note("fists_" + what, "Ow! Hitting %s with bare hands hurts. Hold a weapon or tool." % what, RED):
+            self.say("Ouch!", RED)
+        if p.health <= 0:
+            self.die()
+
+    def has_tool(self, kind):
+        return next((i for i in self.player.inv if ITEMS[i].get("tool") == kind), None)
+
+    # ------------------------------------------------------------------ input
+    def menu_items(self):
+        return [("resume", "Keep playing"),
+                ("fullscreen", "Fullscreen: %s" % ("On" if self.prefs["fullscreen"] else "Off")),
+                ("music", "Music: %s" % ("On" if self.prefs["music"] else "Off")),
+                ("sfx", "Sound effects: %s" % ("On" if self.prefs["sfx"] else "Off")),
+                ("title", "Leave net game" if self.networked else "Quit to title"),
+                ("quit", "Quit game")]
+
+    def menu_buttons(self):
+        w = max([280] + [self.font.size(l)[0] + 40 for _, l in self.menu_items()])     # fit the longest label
+        return [pygame.Rect(WIDTH / 2 - w / 2, HEIGHT / 2 - 150 + i * 50, w, 40) for i in range(len(self.menu_items()))]
+
+    def menu_choose(self, i):
+        what = self.menu_items()[i][0]
+        self.sfx.play("ui_select", 0.6)
+        if what == "quit":
+            self.quit = True
+        elif what == "title":
+            self.to_title = True
+        elif what == "fullscreen":
+            self.toggle_fullscreen()
+        elif what == "music":
+            self.toggle_music()
+        elif what == "sfx":
+            self.prefs["sfx"] = not self.prefs["sfx"]
+            self.sfx.set_enabled(self.prefs["sfx"])
+            prefs.save(self.prefs)
+        else:
+            self.menu = None
+
+    def toggle_fullscreen(self):
+        try:
+            pygame.display.toggle_fullscreen()
+        except pygame.error as e:
+            print("!! fullscreen toggle failed:", e)
+            return
+        self.prefs["fullscreen"] = not self.prefs["fullscreen"]
+        prefs.save(self.prefs)
+
+    def toggle_music(self):
+        self.prefs["music"] = not self.prefs["music"]
+        self.music.set_enabled(self.prefs["music"])
+        prefs.save(self.prefs)
+
+    def handle_menu(self, ev):
+        if ev.type == pygame.KEYDOWN:
+            k = ev.key
+            if k in (pygame.K_ESCAPE, pygame.K_n):
+                self.menu = None
+            elif k == pygame.K_y:
+                self.quit = True
+            elif k in (pygame.K_UP, pygame.K_w, pygame.K_DOWN, pygame.K_s):
+                self.menu = (self.menu + (1 if k in (pygame.K_DOWN, pygame.K_s) else -1)) % len(self.menu_items())
+                self.sfx.play("ui_move", 0.5)
+            elif k in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                self.menu_choose(self.menu)
+        elif ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN):
+            for i, r in enumerate(self.menu_buttons()):
+                if r.collidepoint(ev.pos):
+                    self.menu = i
+                    if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                        self.menu_choose(i)
+
+    def handle(self, ev, pad_slot=0):
+        pl = self.player_for_slot(pad_slot) or (self.local_players[0] if self.local_players else None)
+        if pl is None:
+            return
+        with self.as_player(pl):
+            self._handle(ev, pad_slot)
+
+    def _handle(self, ev, pad_slot=0):
+        if pad_slot != 0 and ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE and self.menu is None:
+            self.player.crafting = False            # player 2's START closes their menu; only player 1 pauses
+            return
+        if ev.type == pygame.KEYDOWN and (ev.key == pygame.K_F11 or
+                                          (ev.key == pygame.K_RETURN and ev.mod & pygame.KMOD_ALT)):
+            self.toggle_fullscreen()
+            return
+        if ev.type == pygame.KEYDOWN and ev.key == pygame.K_m:
+            self.toggle_music()
+            self.say("Music %s" % ("on" if self.prefs["music"] else "off"), GREY)
+            return
+        if self.menu is not None:
+            self.handle_menu(ev)
+            return
+        if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
+            if self.player.crafting:
+                self.player.crafting = False  # Esc backs out of the crafting menu first
+            else:
+                self.menu = 0
+            return
+        if ev.type == pygame.KEYDOWN:
+            k = ev.key
+            if self.state in ("dead", "won"):
+                if self.state == "won" and k in (pygame.K_LEFT, pygame.K_a, pygame.K_RIGHT, pygame.K_d) and self.client is None:
+                    self.voyage_pick(-1 if k in (pygame.K_LEFT, pygame.K_a) else 1)
+                if k == pygame.K_r and self.end_t > 1.0 and self.client is None:
+                    if self.state == "won":                     # sailed away: on to the next island
+                        v = self.voyage or {"options": [None], "pick": 0, "big": False}
+                        self.new_run(onward=True, quirk=v["options"][v["pick"]], big=v["big"])
+                    else:
+                        self.new_run()
+                return
+            if self.player.dead:
+                return
+            if k in (pygame.K_c, pygame.K_TAB):
+                self.player.crafting = not self.player.crafting
+                self.craft_pick = None
+            elif self.player.crafting:
+                if k in (pygame.K_UP, pygame.K_w):
+                    self.craft_move(-1)
+                elif k in (pygame.K_DOWN, pygame.K_s):
+                    self.craft_move(1)
+                elif k in (pygame.K_q, pygame.K_a, pygame.K_LEFT):
+                    self.craft_tab_move(-1)
+                elif k in (pygame.K_e, pygame.K_d, pygame.K_RIGHT):
+                    self.craft_tab_move(1)
+                elif k in (pygame.K_RETURN, pygame.K_KP_ENTER, pygame.K_SPACE):
+                    rc = self.craft_selected()
+                    if rc:
+                        self.do("craft", rc.result)
+            elif k in (pygame.K_q, pygame.K_e):
+                self.rotate(1 if k == pygame.K_q else -1)
+            elif self.state == "play":
+                if k == pygame.K_SPACE:
+                    self.do("action")
+                elif k == pygame.K_f:
+                    self.do("use")
+                elif k == pygame.K_r:
+                    self.do("throw")
+                elif k == pygame.K_g:
+                    self.do("toss")
+                elif k in (pygame.K_1, pygame.K_2):
+                    self.do("weapon", -1 if k == pygame.K_1 else 1)
+                elif k in (pygame.K_3, pygame.K_4):
+                    self.do("food", -1 if k == pygame.K_3 else 1)
+        elif ev.type == pygame.MOUSEBUTTONDOWN and self.state == "play" and ev.button == 3 and not self.player.crafting:
+            self.do("throw")
+        elif ev.type == pygame.MOUSEWHEEL and self.state == "play" and ev.y and not self.player.crafting:
+            self.do("weapon", -1 if ev.y > 0 else 1)
+        elif ev.type == pygame.MOUSEWHEEL and self.player.crafting and ev.y:
+            self.craft_move(-1 if ev.y > 0 else 1)
+        elif ev.type == pygame.MOUSEBUTTONDOWN and self.player.crafting and ev.button == 1:
+            for r, i in self.craft_hit["tabs"]:
+                if r.collidepoint(ev.pos):
+                    self.craft_tab = i
+                    self.craft_pick = None
+                    return
+            for r, rc in self.craft_hit["rows"]:
+                if r.collidepoint(ev.pos):
+                    self.craft_pick = rc
+                    self.do("craft", rc.result)
+                    return
+        elif ev.type == pygame.MOUSEMOTION and self.player.crafting:
+            for r, rc in self.craft_hit["rows"]:
+                if r.collidepoint(ev.pos):
+                    self.craft_pick = rc
+
+    def rotate(self, delta):
+        self.cam.rotate(delta)
+
+    def do(self, cmd, *args):
+        """A player command: run it here, or (as a net guest) send it to the host to run."""
+        if self.client is not None:
+            self.client.command(cmd, *args)
+            if cmd == "craft" and ITEMS.get(args[0], {}).get("place"):
+                self.player.crafting = False        # buildings close the menu (the host builds it in front of you)
+            return
+        self.run_command(self.player, cmd, args)
+
+    def run_command(self, pl, cmd, args):
+        with self.as_player(pl):
+            if pl.dead or self.state != "play":
+                return
+            if cmd == "action":
+                self.action()
+            elif cmd == "use":
+                self.use_consumable()
+            elif cmd == "throw":
+                self.throw()
+            elif cmd == "toss":
+                self.toss()
+            elif cmd == "weapon" and args:
+                self.cycle_weapon(1 if args[0] > 0 else -1)
+            elif cmd == "food" and args:
+                self.cycle_food(1 if args[0] > 0 else -1)
+            elif cmd == "craft" and args:
+                rc = next((r for r in self.recipes if r.result == args[0]), None)
+                if rc:
+                    self.craft(rc)
+
+    # ------------------------------------------------------------------ actions
+    def action(self):
+        p = self.player
+        if p.cooldown > 0 or p.attack_t >= 0:
+            return
+        w = self.weapon()
+        fx, fy = math.cos(p.facing), math.sin(p.facing)
+
+        def in_front(ex, ey, reach):
+            dx, dy = ex - p.x, ey - p.y
+            d = math.hypot(dx, dy)
+            return d <= reach and (d < 0.6 or (dx * fx + dy * fy) / d > 0.35), d
+
+        # 1. hit an animal (never a peaceful rival caveman by accident)
+        best = None
+        peaceful = None
+        for r in self.animals:
+            if (r.sp.flying and r.alt > 2.5) or getattr(r, "owner", None) is not None:
+                continue
+            ok, d = in_front(r.x, r.y, w["reach"] + r.radius)
+            if not ok:
+                continue
+            if self.rival_peaceful(r):
+                if getattr(r, "provoke_t", -99) > self.time - 3.0:
+                    best = (d, r)                            # second press: you asked for it
+                    break
+                if peaceful is None or d < peaceful[0]:
+                    peaceful = (d, r)
+                continue
+            if best is None or d < best[0]:
+                best = (d, r)
+        knife = self.best_of_kind("knife") if w.get("bow") else None
+        if best and knife and best[0] <= ITEMS[knife]["reach"] + best[1].radius:
+            kw = ITEMS[knife]                               # bow in hand: up close, the knife comes out
+            self.swing()
+            p.action_asset = p.look_asset(kw["held"])
+            self.hurt_animal(best[1], kw["dmg"] * self.dmg_mult(), heavy=kw.get("heavy", False))
+            self.note("bow_knife", "Up close, %s stabs with the %s (bow stays ready to shoot)." % (p.name, knife), GOLD)
+            return
+        if best and w.get("bow"):
+            if self.throwable():
+                self.throw()                                # a bow shoots, it doesn't swing
+            else:
+                self.say("No arrows! Craft Arrows from Short Sticks and a Sharp Rock.", GREY)
+            return
+        if best:
+            self.swing()
+            if w.get("sticky"):
+                best[1].sticky_t = max(best[1].sticky_t, 5.0)
+            self.hurt_animal(best[1], w["dmg"] * self.dmg_mult(), heavy=w.get("heavy", False), pierce=w.get("missile") == "spear")
+            return
+        # 2. use the prop in front
+        best = None
+        for pr in self.props_near(p.x, p.y, 3):
+            ok, d = in_front(pr.x, pr.y, pr.reach + 0.3)
+            if ok and (best is None or d < best[0]):
+                best = (d, pr)
+        if best:
+            pr = best[1]
+            p.facing = math.atan2(pr.y - p.y, pr.x - p.x)
+            self.interact(pr)
+            return
+        if peaceful is not None:                             # face to face with one of the other tribe
+            r = peaceful[1]
+            r.provoke_t = self.time
+            r.facing = math.atan2(p.y - r.y, p.x - r.x)
+            self.sfx.play("grunt_attack", 0.6, (r.x, r.y), self)
+            self.say("%s grunts and points at the totem: bring food there to trade. (Press again to start a fight!)"
+                     % r.name.split(" ")[0], (230, 170, 120))
+            return
+        # 3. pick something up
+        best = None
+        for it in self.pickups:
+            d = math.hypot(it.x - p.x, it.y - p.y)
+            if d < 1.3 and (best is None or d < best[0]):
+                best = (d, it)
+        if best:
+            self.pick_up(best[1])
+            return
+        if self.try_ground_action():
+            return
+        self.swing()
+
+    def swing(self):
+        p = self.player
+        self.sfx.play("swing", 0.7)
+        self.sfx.play("grunt_attack", 0.6, chance=0.35)
+        p.attack_t = 0.0
+        p.action, p.action_asset, p.action_len = "attack", None, None
+        if p.equipped and ITEMS[p.equipped].get("bow"):
+            p.action_asset = p.look_asset("caveman")           # gathering with a bow in hand: a free-hand swipe
+        p.cooldown = 0.42 * (1.6 if p.stamina < 15 else 1.0)    # worn out: slower swings
+        self.spend(SWING_COST)
+        if self.trait() == "Clumsy" and p.equipped and p.count(p.equipped) and random.random() < 0.04:
+            item = p.equipped
+            p.take(item)
+            self.drop(item, p.x, p.y)
+            self.say("Oops! %s fumbles the %s." % (p.name, item.lower()), GREY)
+
+    # ------------------------------------------------------------------ throwing
+    def throwable(self):
+        """What the throw button would throw: the held spear/rock, else a rock from the bag."""
+        p = self.player
+        if p.equipped and ITEMS[p.equipped].get("bow"):
+            return self.ammo()
+        if p.equipped and ITEMS[p.equipped].get("throw") and p.count(p.equipped):
+            return p.equipped
+        return next((r for r in ROCK_ORDER if p.count(r)), None)
+
+    def throw_stats(self, item):
+        info = ITEMS[item]
+        m = MISSILE[info["missile"]]
+        boosted = self.player.count(m["launcher"]) > 0
+        st = dict(m["boosted"]) if boosted else {"range": m["range"], "speed": m["speed"], "cooldown": m["cooldown"], "dmg": 1.0}
+        st["dmg"] = info["throw"] * st["dmg"] * self.dmg_mult()
+        st["boosted"] = boosted
+        st["launcher"] = m["launcher"]
+        return st
+
+    def throw(self):
+        p = self.player
+        if p.attack_t >= 0 or p.cooldown > 0:
+            return
+        if p.equipped == "Meat Bait":
+            self.throw_bait()
+            return
+        item = self.throwable()
+        if not item:
+            if p.equipped and ITEMS[p.equipped].get("bow"):
+                self.say("No arrows! Craft Arrows from Short Sticks and a Sharp Rock.", GREY)
+            else:
+                self.say("Nothing to throw. Rocks and spears can be thrown.", GREY)
+            return
+        st = self.throw_stats(item)
+        kind = ITEMS[item]["missile"]
+        # aim assist: snap to an animal roughly in front, and lob exactly to it
+        angle, dist = p.facing, st["range"]
+        best = None
+        for r in self.animals:
+            if getattr(r, "owner", None) is not None or self.rival_peaceful(r):
+                continue                                     # aim assist never picks your wolf or a peaceful rival
+            dx, dy = r.x - p.x, r.y - p.y
+            d = math.hypot(dx, dy)
+            off = abs((math.atan2(dy, dx) - p.facing + math.pi) % (2 * math.pi) - math.pi)
+            if d <= st["range"] + 1 and off < 0.5 and (best is None or d < best[0]):
+                best = (d, math.atan2(dy, dx), r)
+        if best:
+            dist = max(1.5, best[0] + 0.6)       # aim just past its middle so the arc passes through it
+            angle = best[1]
+        p.facing = angle
+        was_held = p.equipped == item
+        p.take(item)
+        if p.equipped is None and ITEMS[item].get("dmg") and p.count(item):
+            p.equipped = item
+        ground = self.island.ground(p.x, p.y)
+        sx, sy = p.x + math.cos(angle) * 0.35, p.y + math.sin(angle) * 0.35
+        if kind == "boomerang":
+            pj = Boomerang(item, sx, sy, angle, st["speed"], st["dmg"], p)
+            pj.alt = ground + 1.2
+            pj.was_held = was_held
+        else:
+            pj = Projectile(item, sx, sy, ground + 1.45, angle, dist, st["speed"], st["dmg"], kind, delay=0.1)
+            if best:                                     # aim at its body, uphill or down
+                tgt = best[2]
+                tz = self.island.ground(tgt.x, tgt.y) + min(0.8, tgt.radius) + (tgt.alt if tgt.sp.flying else 0)
+                t = max(0.15, dist / st["speed"])
+                pj.vz = 14.0 * t / 2 - (pj.alt - tz) / t
+        pj.owner = p
+        self.projectiles.append(pj)
+        # throw animation, using the sprite that holds what's being thrown
+        p.attack_t = 0.0
+        p.action = "throw"
+        p.action_asset = p.look_asset(MISSILE[kind]["held"])
+        p.action_len = 0.33
+        p.cooldown = st["cooldown"] * (1.6 if p.stamina < 15 else 1.0)
+        self.spend(THROW_COST)
+        self.slot_flash["weapon"] = 0.25
+        self.sfx.play("throw", 0.8)
+        self.sfx.play("grunt_attack", 0.6, chance=0.5)
+
+    def toss(self):
+        """Lob your selected consumable a few metres ahead: meat lures predators, fruit lures timid herbivores."""
+        p = self.player
+        if p.attack_t >= 0 or p.cooldown > 0:
+            return
+        food = p.food if p.food and p.count(p.food) else None
+        if food == "Torch" or (food is None and p.food == "Torch" and p.torch_time > 0):
+            self.throw_torch()
+            return
+        if food is None:
+            self.say("Nothing to toss. Pick a food with 3 / 4 (D-pad left / right).", GREY)
+            return
+        if "drink" in ITEMS[food]:
+            self.say("Better drink that than throw it (F).", GREY)
+            return
+        p.take(food)
+        if p.food is None:
+            opts = self.consumables()
+            p.food = opts[0] if opts else None
+        ground = self.island.ground(p.x, p.y)
+        pj = Projectile(food, p.x + math.cos(p.facing) * 0.35, p.y + math.sin(p.facing) * 0.35, ground + 1.4,
+                        p.facing, 7.0, 10.0, 0, "food", delay=0.08)
+        pj.owner = p
+        self.projectiles.append(pj)
+        p.attack_t, p.action, p.action_asset, p.action_len = 0.0, "throw", p.look_asset("caveman_rock"), 0.33
+        p.cooldown = 0.5
+        self.slot_flash["food"] = 0.3
+        self.sfx.play("throw", 0.6)
+        if food in LURE_MEAT:
+            self.note("lure", "Tossed meat draws predators away from you - they stop to eat it.", GOLD)
+
+    def find_lure(self, animal, want, rng):
+        items = LURE_MEAT if want == "meat" else LURE_FRUIT
+        best, bd = None, rng * rng
+        for k in self.pickups:
+            if getattr(k, "lure", False) and k.item in items:
+                d = (k.x - animal.x) ** 2 + (k.y - animal.y) ** 2
+                if d < bd:
+                    best, bd = k, d
+        return best
+
+    def eat_lure(self, animal, pk):
+        if pk not in self.pickups:
+            return
+        self.pickups.remove(pk)
+        animal.eating = 5.0 if animal.sp.carnivore else 3.0
+        animal.meal = None
+        animal.appetite = random.uniform(120, 240)
+        animal.sated_t = 40.0                                   # full and lazy: much less interested in you
+        animal.quarry = None
+        self.lure_eaten(animal, pk)
+        self.sfx.play("eat", 0.6, (animal.x, animal.y), self)
+        for q in self.players:
+            if not q.dead and math.hypot(q.x - pk.x, q.y - pk.y) < 25:
+                with self.as_player(q):
+                    self.say("The %s gobbles up the %s." % (animal.sp.name, pk.item), (230, 170, 120))
+
+    def wall_between(self, animal, target):
+        """A wall standing between an animal and where it wants to go (within ~6 m of it), or None."""
+        tx, ty = target
+        dx, dy = tx - animal.x, ty - animal.y
+        d = math.hypot(dx, dy)
+        if d < 0.5:
+            return None
+        for q in self.props_near(animal.x, animal.y, 6):
+            if q.kind not in ("wall", "gate", "spike_wall"):
+                continue
+            wx, wy = q.x - animal.x, q.y - animal.y
+            along = (wx * dx + wy * dy) / d                 # how far along the line to the target
+            if 0 < along < min(d, 6.5):
+                off = abs(wx * dy - wy * dx) / d            # how far off that line
+                if off < q.solid + animal.radius * 0.6:
+                    return q
+        return None
+
+    def damage_wall(self, wall, dmg, by=None):
+        if wall.dead or wall not in self.props:
+            return
+        wall.hp -= dmg
+        wall.flash = 0.15
+        self.sfx.play("chop", 0.9, (wall.x, wall.y), self)
+        if by is not None and wall.kind == "spike_wall":
+            self.spike(by, wall, dmg)                       # battering a spike wall hurts
+        if wall.hp <= 0:
+            self.remove_prop(wall)
+            if wall.kind == "spike_wall":
+                self.drop("Pointy Stick", wall.x, wall.y, 1, spread=0.6)
+            else:
+                self.drop("Big Log", wall.x, wall.y, 1, spread=0.6)
+            if wall.kind == "gate":
+                self.drop("Vine", wall.x, wall.y, 1, spread=0.6)
+            self.sfx.play("tree_fall", 0.8, (wall.x, wall.y), self)
+            for q in self.players:
+                if not q.dead and math.hypot(q.x - wall.x, q.y - wall.y) < 25:
+                    with self.as_player(q):
+                        self.say("%s comes crashing down%s!" % ("A spike wall" if wall.kind == "spike_wall" else "A wall",
+                                                                 " - the %s smashed it" % by.sp.name if by else ""),
+                                 RED if by else GREY)
+
+    SPIKE_DMG = 10            # a spike wall jabs whatever bumps into it this hard (cavemen get off lighter)
+
+    def spike(self, a, wall, force=0.0):
+        """An animal blunders into (or batters, with `force`) a spike wall: the harder it hits, the deeper the stakes go."""
+        if a.dead or getattr(a, "spike_cd", 0) > 0:
+            return
+        a.spike_cd = 0.9
+        a.health -= max(self.SPIKE_DMG, force * 0.6)
+        a.flash = 0.15
+        wall.hp -= 1                                    # every jab wears the stakes a bit
+        wall.flash = 0.1
+        ang = math.atan2(a.y - wall.y, a.x - wall.x)
+        a.move(self, math.cos(ang) * 4, math.sin(ang) * 4, 0.08)     # flinch back off the points
+        if not a.sp.carnivore and not getattr(a, "boss", False):
+            a.scared = max(getattr(a, "scared", 0), 3.0)
+        self.sfx.play(a.sp.sounds[1], 0.8, (a.x, a.y), self, chance=0.7)
+        self.sfx.play("thump", 0.5, (wall.x, wall.y), self)
+        if a.health <= 0:
+            self.kill_animal(a)
+            for q in self.players:
+                if not q.dead and math.hypot(q.x - wall.x, q.y - wall.y) < 30:
+                    with self.as_player(q):
+                        self.say("The %s runs onto the spike wall - dead!" % a.sp.name, GOLD)
+
+    def update_spike_walls(self, dt):
+        """Spike walls jab anything that bumps into them - beasts hard, cavemen (who should know better) lightly."""
+        walls = [q for q in self.props if q.kind == "spike_wall" and not q.dead]
+        if not walls:
+            return
+        for a in self.animals:
+            a.spike_cd = getattr(a, "spike_cd", 0.0) - dt
+        for p in self.players:
+            p.spike_cd = getattr(p, "spike_cd", 0.0) - dt
+        for w in walls:
+            for a in self.animals:
+                if a.dead or a.sp.flying or getattr(a, "owner", None) is not None:
+                    continue
+                if abs(a.x - w.x) < 3 and abs(a.y - w.y) < 3 and \
+                        math.hypot(a.x - w.x, a.y - w.y) < w.solid + a.radius + 0.15:
+                    self.spike(a, w)
+                    if w.hp <= 0:
+                        self.damage_wall(w, 0)          # worn to splinters
+                        break
+            for p in self.players:
+                push = getattr(p, "push", None)
+                if p.dead or p.health <= 0 or p.spike_cd > 0 or not push:
+                    continue
+                if math.hypot(p.x - w.x, p.y - w.y) < w.solid + p.radius + 0.12 and push[0] * (w.x - p.x) + push[1] * (w.y - p.y) > 0:
+                    p.spike_cd = 1.5
+                    with self.as_player(p):
+                        p.health -= 4 * (1 - self.armor())
+                        self.blame("walking into a spike wall")
+                        p.flash = 0.12
+                        p.hurt_t = 0.25
+                        self.sfx.play("grunt_hurt", 0.7)
+                        ang = math.atan2(p.y - w.y, p.x - w.x)
+                        p.move(self, math.cos(ang) * 4, math.sin(ang) * 4, 0.08)
+                        self.note("spikewall", "Ouch! Mind the spikes.", RED)
+                        if p.health <= 0:
+                            self.die()
+
+    def update_traps(self, dt):
+        """Spike pits: big beasts get spiked crossing them, smaller ones fall in, stick and die."""
+        pits = [q for q in self.props if q.kind == "spike_pit"]
+        if not pits:
+            return
+        for a in self.animals[:]:
+            a.pit_cd = getattr(a, "pit_cd", 0.0) - dt
+            pit = getattr(a, "stuck_pit", None)
+            if pit is not None:
+                if pit.dead:
+                    a.stuck_pit = None
+                    continue
+                a.x, a.y = pit.x, pit.y                     # stuck fast
+                a.health -= 9 * dt
+                if random.random() < dt * 2:
+                    a.flash = 0.12
+                    self.sfx.play(a.sp.sounds[1], 0.6, (a.x, a.y), self, chance=0.5)
+                if a.health <= 0:
+                    a.stuck_pit = None
+                    self.kill_animal(a)
+                continue
+            if a.sp.flying:
+                continue
+            for pit in pits:
+                if abs(a.x - pit.x) < 0.9 and abs(a.y - pit.y) < 0.9:
+                    if SIZE_RANK.get(a.sp.size, 2) <= 2 or a.calf:
+                        a.stuck_pit = pit                   # in it goes
+                        a.charge_t = 0
+                        a.attack_t = -1
+                        self.sfx.play("thump", 0.8, (pit.x, pit.y), self)
+                        self.sfx.play(a.sp.sounds[1], 0.9, (pit.x, pit.y), self)
+                        for q in self.players:
+                            if not q.dead and math.hypot(q.x - pit.x, q.y - pit.y) < 30:
+                                with self.as_player(q):
+                                    self.say("%s falls into the spike pit!" % ("The young " + a.sp.name if a.calf else "The " + a.sp.name),
+                                             GOLD)
+                    elif a.pit_cd <= 0:                     # too big to fall in: a nasty spiking instead
+                        a.pit_cd = 1.2
+                        a.health -= 18
+                        a.flash = 0.15
+                        a.angry = max(a.angry, 5.0)
+                        pit.hp -= 1
+                        self.sfx.play(a.sp.sounds[1], 0.9, (pit.x, pit.y), self)
+                        if a.health <= 0:
+                            self.kill_animal(a)
+                        if pit.hp <= 0:
+                            self.remove_prop(pit)
+                            for q in self.players:
+                                if not q.dead and math.hypot(q.x - pit.x, q.y - pit.y) < 30:
+                                    with self.as_player(q):
+                                        self.say("The %s tramples the spike pit to splinters." % a.sp.name, GREY)
+                    break
+
+    def update_boomerang(self, b, dt):
+        """Out in a curve, then home to the thrower; hits each animal once; drops if it hits something solid."""
+        isl = self.island
+        b.age += dt
+        b.facing += dt * 16
+        owner = b.owner if b.owner in self.players and not b.owner.dead else None
+        if not b.back and b.age > 0.85:
+            b.back = True
+        if b.back and owner is not None:
+            want = math.atan2(owner.y - b.y, owner.x - b.x)
+            diff = (want - b.heading + math.pi) % (2 * math.pi) - math.pi
+            b.heading += max(-6 * dt, min(6 * dt, diff))     # swing round towards home
+        else:
+            b.heading += (0.5 if b.age < 0.45 else 3.6) * dt  # fairly straight out, then the loop round
+        b.x += math.cos(b.heading) * b.speed * dt
+        b.y += math.sin(b.heading) * b.speed * dt
+        b.alt = isl.ground(b.x, b.y) + 1.2
+        for r in self.animals:
+            if id(r) not in b.hit and (r.x - b.x) ** 2 + (r.y - b.y) ** 2 < (r.radius + 0.4) ** 2 and \
+                    (not r.sp.flying or r.alt < 2.5):
+                b.hit.add(id(r))
+                self.hurt_animal(r, b.dmg)
+                if r in self.animals:
+                    self.say("Bonk!", GOLD)
+        landed = None
+        for q in self.props_near(b.x, b.y, 2):
+            if q.solid and (q.x - b.x) ** 2 + (q.y - b.y) ** 2 < (q.solid + 0.15) ** 2:
+                q.flash = 0.12
+                self.sfx.play("chop", 0.7, (b.x, b.y), self)
+                landed = (b.x - math.cos(b.heading) * 0.5, b.y - math.sin(b.heading) * 0.5)
+                break
+        if owner is not None and b.back and math.hypot(owner.x - b.x, owner.y - b.y) < 0.9:
+            self.projectiles.remove(b)                        # caught!
+            owner.add(b.item)
+            if getattr(b, "was_held", False) or owner.equipped is None:
+                owner.equipped = b.item
+            self.sfx.play("pickup", 0.6)
+            with self.as_player(owner):
+                self.say("Caught it!", GOLD)
+            return
+        if landed is None and (b.age > 4.0 or not (0 < b.x < MAP and 0 < b.y < MAP)):
+            landed = (b.x, b.y)
+        if landed is not None:
+            self.projectiles.remove(b)
+            if isl.height(*landed) < -0.45:
+                self.say("The boomerang sinks out of reach.", GREY)
+            else:
+                self.pickups.append(Pickup(b.item, landed[0], landed[1], delay=0.3))
+
+    PROP_HEIGHT = {"tree": 3.5, "palm": 4.5, "boulder": 2.2, "stump": 0.6, "campfire": 0.7, "basalt": 2.2, "dead_tree": 3.0,
+                   "mammoth_skull": 1.4, "ribcage": 1.2, "wall": 1.9, "spike_wall": 1.3,
+                   "gate": 1.6, "big_boulder": 2.0, "totem": 2.3, "paint_rock": 1.8}   # how high a missile can hit them
+
+    def update_projectiles(self, dt):
+        isl = self.island
+        prev = self.player
+        for pr in self.projectiles[:]:
+            owner = getattr(pr, "owner", None)
+            self.player = owner if owner in self.players else prev        # hits and messages are the thrower's
+            if pr.delay > 0:
+                pr.delay -= dt
+                continue
+            if isinstance(pr, Boomerang):
+                self.update_boomerang(pr, dt)
+                continue
+            if pr.spin:
+                pr.facing += dt * 14
+            done = None
+            for _ in range(3):                 # substeps so fast missiles don't skip through things
+                h = dt / 3
+                pr.x += pr.vx * h
+                pr.y += pr.vy * h
+                pr.vz -= 14.0 * h
+                pr.alt += pr.vz * h
+                g = isl.ground(pr.x, pr.y)
+                above = pr.alt - g
+                for r in (self.animals if pr.kind != "food" else ()):   # tossed food doesn't hurt anyone
+                    if getattr(r, "owner", None) is not None:
+                        continue                           # never your own wolf
+                    tall = r.radius * 2.2 + 0.6
+                    low = r.alt - 0.8 if r.sp.flying else 0
+                    if low <= above < low + tall and (r.x - pr.x) ** 2 + (r.y - pr.y) ** 2 < (r.radius + 0.35) ** 2:
+                        self.missile_hit(pr, r)
+                        self.hurt_animal(r, pr.dmg, pierce=True)
+                        if r in self.animals:              # (hurt_animal already announces a kill)
+                            self.say("Hit!", GOLD)
+                        done = ("hit", r.x, r.y)
+                        break
+                if done:
+                    break
+                for p in self.props_near(pr.x, pr.y, 2):
+                    if p.solid and above < self.PROP_HEIGHT.get(p.kind, 1.5) and \
+                            (p.x - pr.x) ** 2 + (p.y - pr.y) ** 2 < (p.solid + 0.15) ** 2:
+                        p.flash = 0.12
+                        self.sfx.play("clatter" if p.kind in ("boulder", "basalt") else "chop", 0.8, (pr.x, pr.y), self)
+                        if p.kind in ("boulder", "basalt") and pr.kind == "spear":
+                            pr.item = "Long Stick"
+                            self.say("The spear tip shatters on the rock!", GREY)
+                        sp = math.hypot(pr.vx, pr.vy)       # bounce back off the surface a little
+                        done = ("prop", pr.x - pr.vx / sp * 0.45, pr.y - pr.vy / sp * 0.45)
+                        break
+                if done:
+                    break
+                if above <= 0:
+                    done = ("ground", pr.x, pr.y)
+                    self.sfx.play("splash" if isl.height(pr.x, pr.y) < 0 else "land", 0.7, (pr.x, pr.y), self)
+                    break
+                if not (0 < pr.x < MAP and 0 < pr.y < MAP):
+                    done = ("lost", pr.x, pr.y)
+                    break
+            if done:
+                self.projectiles.remove(pr)
+                _, x, y = done
+                if done[0] == "lost" or isl.height(x, y) < -0.45:
+                    self.say("The %s sinks out of reach." % pr.item.lower(), GREY)
+                    continue
+                if not self.missile_landed(pr, x, y):
+                    continue
+                if pr.kind == "arrow" and random.random() < 0.4:
+                    continue                               # snapped
+                pk = Pickup(pr.item, x, y, delay=0.35)
+                pk.owner = owner
+                pk.lure = pr.kind == "food"
+                self.pickups.append(pk)
+        self.player = prev
+
+    def drop(self, item, x, y, n=1, spread=0.0):
+        p = self.player
+        for _ in range(n):
+            a = math.atan2(p.y - y, p.x - x) + random.uniform(-1.2, 1.2)
+            r = random.uniform(0.7, 1.3) + random.uniform(0, spread)
+            px, py = x + math.cos(a) * r, y + math.sin(a) * r
+            if self.island.height(px, py) < -0.3:
+                px, py = p.x, p.y
+            pk = Pickup(item, px, py, delay=0.4)
+            pk.pop = 0.35
+            self.pickups.append(pk)
+
+    def interact(self, pr):
+        p = self.player
+        kind = pr.kind
+        if kind == "berry_bush":
+            if pr.cooldown <= 0:
+                self.swing()
+                self.drop("Red Berry", pr.x, pr.y, random.randint(2, 3))
+                self.sfx.play("rustle", 0.8)
+                pr.cooldown = 150
+            else:
+                self.say("No berries yet. Come back later.", GREY)
+        elif kind in ("mammoth_skull", "ribcage", "bone_pile"):
+            self.swing()
+            pr.flash = 0.12
+            self.sfx.play("mine", 0.7)
+            loot = {"mammoth_skull": (("Tusk", 2), ("Big Bone", 1)), "ribcage": (("Big Bone", 2), ("Small Bone", 2)),
+                    "bone_pile": (("Small Bone", 2), ("Sharp Bone", 1))}[kind]
+            for item, n in loot:
+                self.drop(item, pr.x, pr.y, n)
+            self.remove_prop(pr)
+        elif kind == "desert_shrub":
+            self.swing()
+            self.sfx.play("rustle", 0.6)
+            self.drop("Dry Grass", pr.x, pr.y, random.randint(1, 2))
+            if random.random() < 0.5:
+                self.drop("Short Stick", pr.x, pr.y)
+            self.remove_prop(pr)
+        elif kind in ("tree", "palm", "dead_tree"):
+            self.swing()
+            pr.flash = 0.12
+            axe = self.held_tool("chop")
+            if not axe:
+                self.bare_hand_hurt(3, "a tree")
+                self.tool_hint(("chop",), "chop it")
+            if axe:
+                pr.hits += 1
+                self.spend(WORK_COST)
+                self.sfx.play("chop", 0.9)
+                if pr.hits >= 3:
+                    self.drop("Big Log", pr.x, pr.y, {"tree": 3, "palm": 2, "dead_tree": 1}[kind])
+                    if kind == "tree":
+                        if random.random() < 0.6:
+                            self.drop("Tree Resin", pr.x, pr.y)
+                        self.drop("Strong Stick", pr.x, pr.y)
+                    self.remove_prop(pr)
+                    self.add_prop(Prop("stump", pr.x, pr.y))
+                    self.say("Timber!")
+                    self.sfx.play("tree_fall", 0.9)
+                else:
+                    self.say("Chop!", GREY)
+            elif pr.cooldown <= 0:
+                self.sfx.play("rustle", 0.9)
+                if kind == "dead_tree":                     # dry, brittle wood
+                    for _ in range(2):
+                        self.drop(weighted([("Long Stick", 3), ("Short Stick", 3), ("Strong Stick", 1)]), pr.x, pr.y)
+                elif kind == "tree":
+                    for _ in range(2):
+                        self.drop(weighted(TREE_DROPS), pr.x, pr.y)
+                    if random.random() < 0.3:
+                        self.drop("Red Fruit", pr.x, pr.y)
+                else:
+                    self.drop("Big Leaf", pr.x, pr.y)
+                    if random.random() < 0.6:
+                        self.drop("Red Fruit", pr.x, pr.y)
+                    if random.random() < 0.4:
+                        self.drop("Vine", pr.x, pr.y)
+                pr.cooldown = 90
+            elif not self.tool_hint(("chop",), "chop it"):
+                self.say("Nothing falls. A Stone Axe could chop it.", GREY)
+        elif kind == "bush":
+            if pr.cooldown <= 0:
+                self.swing()
+                self.sfx.play("rustle", 0.8)
+                for _ in range(random.randint(1, 2)):
+                    self.drop(weighted([("Short Stick", 3), ("Dry Grass", 3), ("Vine", 2), ("Red Berry", 1)]), pr.x, pr.y)
+                pr.cooldown = 120
+            else:
+                self.say("Just leaves.", GREY)
+        elif kind == "grass":
+            self.swing()
+            self.drop("Dry Grass", pr.x, pr.y, random.randint(1, 2))
+            self.sfx.play("rustle", 0.6)
+            self.remove_prop(pr)
+        elif kind in ("boulder", "basalt"):
+            self.swing()
+            pr.flash = 0.12
+            pick = self.held_tool("mine", "smash")
+            self.sfx.play("mine", 0.8)
+            if not pick:
+                self.bare_hand_hurt(4, "a rock")
+                self.tool_hint(("mine", "smash"), "break it")
+            if pick:
+                pr.hits += 1
+                self.spend(WORK_COST)
+                if pr.hits >= 3:
+                    for item, n in (("Sharp Rock", 2), ("Hard Rock", 2), ("Flat Rock", 1)):
+                        self.drop(item, pr.x, pr.y, n)
+                    self.remove_prop(pr)
+                    self.say("Crack!")
+                    self.sfx.play("rock_break", 0.9)
+            elif random.random() < 0.35:
+                self.drop("Sharp Rock", pr.x, pr.y)
+                self.say("A chip flakes off.", GREY)
+            elif not self.tool_hint(("mine", "smash"), "break it"):
+                self.say("A Stone Pick or Hammer would break it.", GREY)
+        elif kind in ("wall", "spike_wall"):
+            self.swing()
+            tool = self.held_tool("chop", "smash")
+            if tool:
+                self.damage_wall(pr, 30 if ITEMS[tool]["tool"] == "smash" else 21)
+                self.spend(WORK_COST)
+            else:
+                pr.flash = 0.12
+                self.sfx.play("chop", 0.6)
+                self.bare_hand_hurt(6 if kind == "spike_wall" else 3, "a " + kind.replace("_", " "))
+                if p.equipped is not None and not self.tool_hint(("chop", "smash"), "break the wall"):
+                    self.say("It bounces off. An axe or a hammer would break the wall.", GREY)
+        elif kind == "gate":
+            tool = self.held_tool("chop", "smash")
+            if tool:
+                self.swing()
+                self.damage_wall(pr, 30 if ITEMS[tool]["tool"] == "smash" else 21)
+                self.spend(WORK_COST)
+            else:
+                self.say("Your gate: cavemen walk through, beasts can't. (An axe or hammer takes it down.)", GREY)
+        elif kind == "drying_rack":
+            self.use_rack(pr)
+        elif kind == "spring":
+            if not self.try_ground_action():
+                self.say("A cool spring. Fresh water!", GREY)
+        elif kind == "paint_rock":
+            self.paint(pr)
+        elif kind == "totem":
+            self.trade(pr)
+        elif kind == "big_boulder":
+            self.lift_boulder(pr)
+        elif kind == "spike_pit":
+            self.say("Your spike pit. Lure something across it...", GREY)
+        elif kind == "stump":
+            if self.held_tool("chop"):
+                self.swing()
+                self.drop("Short Stick", pr.x, pr.y, 2)
+                self.remove_prop(pr)
+        elif kind == "campfire":
+            n = p.count("Raw Meat")
+            if n:
+                p.take("Raw Meat", n)
+                p.add("Cooked Meat", n)
+                self.say("Cooked %d meat. Smells good!" % n, GOLD)
+                self.sfx.play("sizzle", 0.8)
+            else:
+                self.say("The fire crackles. Raw meat cooks here.", GREY)
+        elif kind in ("lean_to", "grass_hut"):
+            self.sleep(50 if kind == "grass_hut" else 30)
+        elif kind in ("wooden_raft", "big_raft"):
+            self.sfx.play("grunt_win", 0.9)
+            self.start_voyage(kind == "big_raft")
+            self.state = "won"
+            self.end_t = 0.0
+
+    def sleep(self, heal=30):
+        p = self.player
+        if not self.is_night() and self.darkness() < 0.2:
+            self.say("Not sleepy. Sleep comes at night.", GREY)
+            return
+        if any(r.sp.carnivore and math.hypot(r.x - p.x, r.y - p.y) < 14 for r in self.animals):
+            self.say("Too dangerous - a predator is near!", RED)
+            return
+        ph = (self.time % DAY_LENGTH) / DAY_LENGTH
+        self.time += ((1.0 - ph) % 1.0 + 0.02) * DAY_LENGTH
+        p.heal(heal)
+        p.stamina = self.stamina_max()
+        p.exhausted = False
+        p.hunger = max(0, p.hunger - 20)
+        self.fade_img = self.screen.copy()
+        self.fade_img.fill((0, 0, 0))
+        self.fade_t = 1.0
+        self.say("%s sleeps until morning. Day %d." % (p.name, self.day()), GOLD)
+        self.sfx.play("snore", 0.8)
+
+    def pick_up(self, it):
+        self.sfx.play("pickup", 0.5)
+        self.sfx.play("grunt_pickup", 0.45, chance=0.12)
+        self.player.add(it.item)
+        self.pickups.remove(it)
+        self.say("+1 %s" % it.item)
+        w = ITEMS[it.item]
+        if "dmg" in w and self.player.equipped is None:          # only fills empty hands
+            self.player.equipped = it.item
+            self.slot_flash["weapon"] = 0.6
+        if "food" in w and self.player.food is None:
+            self.player.food = it.item
+            self.slot_flash["food"] = 0.6
+
+    def stealth(self):
+        s = min([ITEMS[i]["stealth"] for i in self.player.inv if "stealth" in ITEMS[i]] + [1.0])
+        return s * (0.8 if self.trait() == "Sneaky" else 1.0)
+
+    def note(self, key, text, color=GOLD):
+        if key not in self.notes:
+            self.notes.add(key)
+            self.say(text, color)
+            return True
+        return False
+
+    def animal_alert(self, a):
+        """An animal has decided to come for you."""
+        sp = a.sp
+        pos = (a.x, a.y)
+        if sp.id == "trex":
+            if self.time - self.last_roar > 25:
+                self.last_roar = self.time
+                self.shake = 0.9
+                self.say("The ground trembles... a Tyrannosaurus!", RED)
+                self.sfx.play("roar", 1.0)
+            return
+        if sp.id == "direwolf":
+            if a.herd and a.herd[0] is a:
+                self.sfx.play("howl", 0.9, pos, self)
+            return
+        if sp.id == "cavebear":
+            self.sfx.play("roar", 0.9, pos, self)
+            return
+        self.sfx.play(sp.sounds[0], 0.8, pos, self, chance=0.7)
+
+    def animal_hits_player(self, a, dmg, charge=False):
+        p = self.player
+        sid = a.sp.id
+        self.hurt_player(dmg * (1.25 if charge else 1.0) * self.diff["beast"] * getattr(a, "power", 1.0), a)
+        if p.health <= 0:
+            return
+        power = 0.0 if a.calf else {"large": 6.0, "huge": 8.0}.get(a.sp.size, 0.0)
+        if sid == "pachy":
+            power = 6.5                                     # that head is made for this
+        if power:
+            self.launch(p, a.x, a.y, power * (1.25 if charge else 1.0))
+        kb = 0 if power else (CHARGE_HIT_KNOCK.get(sid, 0) if charge else 0)
+        if kb:
+            ang = math.atan2(p.y - a.y, p.x - a.x)
+            p.move(self, math.cos(ang) * kb * 10, math.sin(ang) * kb * 10, 0.1)
+            self.shake = max(self.shake, 0.25)
+            self.sfx.play("thump", 0.9)
+        if sid == "smilodon" and charge:
+            p.stun_t = 0.8
+            self.say("Pounced!", RED)
+        if sid == "megalania":
+            p.poison_t = 6.0
+            self.note("venom", "Venomous bite! Your health drains for a while.", RED)
+        if sid == "ptera" and random.random() < 0.4:
+            food = [i for i in ITEMS if "food" in ITEMS[i] and p.count(i)]
+            if food:
+                f = random.choice(food)
+                p.take(f)
+                self.say("The Pteranodon snatches your %s!" % f, RED)
+
+    def launch(self, p, fx, fy, power):
+        """Send a player flying like a ragdoll (big beasts, head-butts, charges)."""
+        if p.dead:
+            return
+        ang = math.atan2(p.y - fy, p.x - fx) + random.uniform(-0.25, 0.25)
+        if getattr(p, "trait", None) == "Brave":
+            power *= 0.6
+        p.air = [math.cos(ang) * power, math.sin(ang) * power, 3.0 + power * 0.5]
+        p.alt = max(p.alt, 0.05)
+        p.spin = random.choice((-1, 1)) * random.uniform(7, 12)
+        p.attack_t = -1
+        p.running = False
+        self.shake = max(self.shake, 0.35 + power * 0.03)
+        if p.local:
+            self.pad.rumble(1.0, 350, slot=p.pad_slot)
+        self.sfx.play("thump", 1.0)
+        self.note("ragdoll", "WHUMP! Big beasts can send you flying.", RED)
+
+    def update_ragdoll(self, p, dt):
+        """Flying / bouncing / lying flat. Returns True while the player can't control themselves."""
+        if p.air is not None:
+            vx, vy, vz = p.air
+            ox, oy = p.x, p.y
+            p.move(self, vx, vy, dt)
+            moved = math.hypot(p.x - ox, p.y - oy)
+            if moved < 0.5 * math.hypot(vx, vy) * dt:          # smacked into a tree or rock mid-air: bounce off
+                vx, vy = -vx * 0.35, -vy * 0.35
+                self.sfx.play("thump", 0.8)
+            vz -= 14.0 * dt
+            p.alt += vz * dt
+            p.tumble += p.spin * dt
+            if p.alt <= 0:
+                p.alt = 0.0
+                if vz < -5:                                    # bounce
+                    vz = -vz * 0.35
+                    vx, vy = vx * 0.45, vy * 0.45
+                    p.spin *= 0.6
+                    self.sfx.play("land", 0.9)
+                    self.shake = max(self.shake, 0.2)
+                else:                                          # land in a heap
+                    p.air = None
+                    p.down_t = 0.8
+                    p.tumble = math.copysign(math.pi / 2, p.spin)
+                    self.sfx.play("land", 0.7)
+                    self.sfx.play("grunt_hurt", 0.6, chance=0.5)
+                    return True
+            p.air = [vx, vy, vz]
+            return True
+        if p.down_t > 0:
+            p.down_t -= dt
+            if p.down_t <= 0:
+                p.tumble = 0.0
+            return True
+        return False
+
+    # ------------------------------------------------------------------ animals vs animals
+    def can_eat(self, pred, prey):
+        if prey is pred or prey.dead or prey.sp is pred.sp or prey.sp.flying:
+            return False
+        pr = SIZE_RANK.get(pred.sp.size, 2)
+        qr = SIZE_RANK.get(prey.sp.size, 2) - (1 if prey.calf else 0)
+        if prey.sp.armoured and pr < 4:
+            return False
+        pack = pred.sp.id in PACK_HUNTERS and sum(1 for m in pred.herd if not m.dead) >= 2
+        return qr < pr or (pack and qr <= pr + 1)          # packs take on something a size bigger
+
+    def find_quarry(self, pred, rng):
+        best, bd = None, rng * rng
+        for a in self.animals:
+            dx, dy = a.x - pred.x, a.y - pred.y
+            if abs(dx) > rng or abs(dy) > rng:
+                continue
+            d = dx * dx + dy * dy
+            if d < bd and self.can_eat(pred, a) and not self.island.hazard_at(a.x, a.y):
+                best, bd = a, d
+        return best
+
+    def animal_hits_animal(self, att, vic, dmg):
+        if vic.dead:
+            return
+        if vic.sp.armoured and att.sp.size != "huge":
+            dmg *= 0.5
+        vic.health -= dmg
+        vic.flash = 0.15
+        pos = (vic.x, vic.y)
+        self.sfx.play("hit", 0.7, pos, self)
+        self.sfx.play(vic.sp.sounds[1], 0.6, pos, self, chance=0.6)
+        if SIZE_RANK.get(vic.sp.size, 2) < SIZE_RANK.get(att.sp.size, 2):
+            ang = math.atan2(vic.y - att.y, vic.x - att.x)
+            vic.move(self, math.cos(ang) * 5, math.sin(ang) * 5, 0.1)
+        if vic.health > 0:
+            brave = (vic.sp.carnivore or vic.sp.aggression >= 3) and not vic.calf
+            if brave:
+                vic.foe, vic.foe_t = att, 8.0
+            else:
+                vic.threat, vic.threat_t, vic.fleeing = att, 4.0, True
+            for m in vic.herd:
+                if m is vic or m.dead:
+                    continue
+                if vic.sp.id in DEFEND_HERD and not m.calf:
+                    m.foe, m.foe_t = att, 10.0                  # the herd rallies
+                elif not m.sp.carnivore:
+                    m.threat, m.threat_t, m.fleeing = att, 4.0, True
+            return
+        # the kill
+        vic.dead = True
+        if vic in self.animals:
+            self.animals.remove(vic)
+        if vic in vic.herd:
+            vic.herd.remove(vic)
+        self.sfx.play(vic.sp.sounds[2], 0.8, pos, self)
+        if not att.sp.carnivore:                                # a herbivore defending itself doesn't eat the body
+            for name, n in vic.sp.drops:
+                self.drop(name, vic.x, vic.y, n, spread=vic.radius)
+            for q in self.players:
+                if not q.dead and math.hypot(q.x - vic.x, q.y - vic.y) < 30:
+                    with self.as_player(q):
+                        self.say("The %s fights off the %s!" % (att.sp.name, vic.sp.name), (230, 170, 120))
+            return
+        for name, n in vic.sp.drops:                            # hide, bones and parts stay; the meat gets eaten
+            if name != "Raw Meat" and not vic.calf:
+                self.drop(name, vic.x, vic.y, n, spread=vic.radius)
+        hunters = [m for m in att.herd if not m.dead and m.quarry is vic] or [att]
+        for m in hunters + [att]:
+            m.quarry = None
+            m.appetite = random.uniform(150, 300)
+        att.eating = random.uniform(6, 9)
+        att.meal = (vic.x, vic.y, vic.sp, vic.calf)
+        for q in self.players:
+            if not q.dead and math.hypot(q.x - vic.x, q.y - vic.y) < 30:
+                with self.as_player(q):
+                    self.say("%s %s brings down %s!" % ("A" if att.sp.name[0] not in "AEIOU" else "An", att.sp.name,
+                                                        ("a young " if vic.calf else ("an " if vic.sp.name[0] in "AEIOU" else "a ")) + vic.sp.name),
+                             (230, 170, 120))
+
+    def leftovers(self, pred):
+        """A predator finished eating: whatever meat it left behind is there for the taking."""
+        if not pred.meal:
+            return
+        x, y, sp, calf = pred.meal
+        pred.meal = None
+        meat = next((n for name, n in sp.drops if name == "Raw Meat"), 0)
+        left = max(1 if not calf else 0, meat // 2 if not calf else meat // 4)
+        if left:
+            self.drop("Raw Meat", x, y, left, spread=0.5)
+
+    def beaver_fells_tree(self, b):
+        for t in self.props_near(b.x, b.y, 3):
+            if t.kind in ("tree", "palm") and math.hypot(t.x - b.x, t.y - b.y) < 2.5:
+                self.remove_prop(t)
+                self.add_prop(Prop("stump", t.x, t.y))
+                self.drop("Big Log", t.x, t.y, 2)
+                self.sfx.play("tree_fall", 0.8, (t.x, t.y), self)
+                return
+
+    def find_path(self, animal, tx, ty):
+        return find_path(self, animal, tx, ty)
+
+    def separate_animals(self):
+        """Nudge overlapping animals apart so herds don't pile up on one spot."""
+        cells = {}
+        near = [a for a in self.animals if not a.sp.flying and
+                any(abs(a.x - q.x) < 40 and abs(a.y - q.y) < 40 for q in self.players)]
+        for a in near:
+            cells.setdefault((int(a.x // 3), int(a.y // 3)), []).append(a)
+        for a in near:
+            cx, cy = int(a.x // 3), int(a.y // 3)
+            for i in (cx - 1, cx, cx + 1):
+                for j in (cy - 1, cy, cy + 1):
+                    for b in cells.get((i, j), ()):
+                        if b is a or id(b) < id(a):
+                            continue
+                        dx, dy = b.x - a.x, b.y - a.y
+                        d = math.hypot(dx, dy)
+                        m = (a.radius + b.radius) * 0.85
+                        if d < m:
+                            if d < 1e-3:
+                                dx, dy, d = random.uniform(-1, 1), random.uniform(-1, 1), 1.0
+                            push = (m - d) * 0.5 / d
+                            for c, sgn in ((a, -1), (b, 1)):
+                                nx, ny = c.x + sgn * dx * push, c.y + sgn * dy * push
+                                if self.island.height(nx, ny) > c.min_height and not self.blocked(nx, ny, c.radius * 0.5):
+                                    c.x, c.y = nx, ny
+
+    def update_spits(self, dt):
+        for s in self.spits[:]:
+            s.x += s.vx * dt
+            s.y += s.vy * dt
+            s.life -= dt
+            hit = next((q for q in self.players if not q.dead and math.hypot(s.x - q.x, s.y - q.y) < 0.6), None)
+            if hit:
+                self.spits.remove(s)
+                with self.as_player(hit):
+                    self.hurt_player(s.owner.sp.attack * 0.5, s.owner)
+                    hit.slow_t = 3.0
+                    self.say("Venom spit! You feel sluggish.", RED)
+            elif s.life <= 0:
+                self.spits.remove(s)
+
+    def hurt_animal(self, a, dmg, heavy=False, pierce=False):
+        sp = a.sp
+        if sp.armoured and not (heavy or pierce):
+            dmg *= 0.5
+            self.note("armour_" + sp.id, "Clang! Its armour soaks up the blow. Spears and heavy weapons work better.", GREY)
+        if getattr(sp, "rival", False):
+            self.rival_hurt(a)
+            a.health -= dmg
+            a.flash = 0.15
+            self.sfx.play("hit", 0.9, (a.x, a.y), self)
+            if a.health <= 0:
+                self.kill_animal(a)
+            return
+        a.health -= dmg
+        a.flash = 0.15
+        a.rage += 1.0                                            # enough of this and fire won't stop it
+        a.hit_t = 3.0
+        pos = (a.x, a.y)
+        self.sfx.play("hit", 0.9, pos, self)
+        self.sfx.play(sp.sounds[1], 0.7, pos, self, chance=0.6)
+        p = self.player
+        if sp.size in ("tiny", "small", "medium"):
+            ang = math.atan2(a.y - p.y, a.x - p.x)
+            a.move(self, math.cos(ang) * 6, math.sin(ang) * 6, 0.1)
+        # how does it (and its herd) react?
+        if a.calf:
+            a.scared = 8
+            for m in a.herd:
+                if not m.calf:
+                    m.angry = 15                                 # don't touch the baby
+        elif sp.carnivore:
+            for m in a.herd:
+                m.angry = max(m.angry, 12 if m is a else 8)
+        else:
+            k = SIZE_FIGHT.get(sp.size, 0.5)
+            fight = (sp.aggression >= 5 or (sp.aggression >= 3 and random.random() < k) or
+                     (sp.aggression >= 1 and random.random() < k * 0.4))
+            if sp.id == "elk" and not a.stag:
+                fight = False
+            if fight:
+                a.angry = 10
+            else:
+                a.scared = 8
+            if sp.id in DEFEND_HERD:
+                for m in a.herd:
+                    if not m.calf:
+                        m.angry = 15
+            else:
+                for m in a.herd:
+                    if m is not a and m.angry <= 0:
+                        m.scared = 6
+            if sp.id == "para":                                  # the honk carries...
+                self.sfx.play("honk", 1.0, pos, self)
+                for c in self.animals:
+                    if c.sp.carnivore and math.hypot(c.x - a.x, c.y - a.y) < 30:
+                        c.angry = max(c.angry, 5)
+        if a.health <= 0:
+            self.kills.add(sp.id)                                # for the cave paintings
+            self.kill_animal(a)
+
+    def kill_animal(self, a):
+        sp = a.sp
+        a.dead = True
+        if a in self.animals:
+            self.animals.remove(a)
+        if a in a.herd:
+            a.herd.remove(a)
+        for name, n in sp.drops:
+            if a.calf:
+                if name != "Raw Meat":
+                    continue
+                n = max(1, n // 3)
+            self.drop(name, a.x, a.y, n, spread=a.radius)
+        self.say("The %s falls!" % a.name, GOLD)
+        self.sfx.play(sp.sounds[2], 0.9, (a.x, a.y), self)
+        if getattr(a, "boss", False):
+            self.drop("Alpha Trophy", a.x, a.y, 1, spread=a.radius)
+            self.drop("Raw Meat", a.x, a.y, 4, spread=a.radius)
+            self.say_all("%s has slain %s! Its Alpha Trophy lies there for the taking." % (self.player.name, a.title), GOLD)
+            self.sfx.play("grunt_win", 1.0)
+        if getattr(sp, "rival", False):
+            self.rival_killed(a)
+        if sp.id == "compy":
+            for m in a.herd:
+                m.angry = 0
+                m.scared = 5                                     # the swarm scatters
+
+    def hurt_player(self, dmg, src):
+        p = self.player
+        dealt = dmg * (1 - self.armor())
+        p.health -= dealt
+        self.blame(self.who(src))
+        p.wound = min(90.0, p.wound + dealt / 2)      # half of every enemy hit lowers max health
+        if not self.wound_tip:
+            self.wound_tip = True
+            self.say("Wounded! Max health drops until you eat Cooked Meat.", RED)
+        if p.local:
+            self.pad.rumble(0.7 if dealt > 8 else 0.45, slot=p.pad_slot)
+        self.sfx.play("bite", 0.9)
+        self.sfx.play("grunt_hurt", 0.8)
+        p.flash = 0.15
+        self.hurt_t = 0.35
+        a = math.atan2(p.y - src.y, p.x - src.x)
+        p.move(self, math.cos(a) * 5, math.sin(a) * 5, 0.1)
+        if p.health <= 0:
+            self.die()
+
+    def blame(self, cause):
+        """Remember what's hurting the current player, so a death can say what did it."""
+        self.player.cause, self.player.cause_t = cause, self.time
+
+    @staticmethod
+    def who(src):
+        """'a Velociraptor' / 'Old Scar the Cave Bear' / 'a falling rock'."""
+        if getattr(src, "title", None):
+            return src.title
+        name = getattr(src, "name", None) or "something"
+        if name.lower().startswith(("a ", "an ", "the ", "young ")):
+            return name if not name.lower().startswith("young ") else "a " + name
+        return ("an " if name[0].upper() in "AEIOU" else "a ") + name
+
+    def death_cause(self, p):
+        return p.cause if p.cause and self.time - p.cause_t < 8 else None
+
+    def die(self):
+        p = self.player
+        if p.dead:
+            return
+        p.health = 0
+        p.dead = True
+        p.crafting = False
+        p.respawn_t = RESPAWN_TIME
+        self.sfx.play("grunt_death", 1.0)
+        if all(q.dead for q in self.players):
+            self.state = "dead"                     # the whole tribe is down
+            self.end_t = 0.0
+            return
+        for item, n in list(p.inv.items()):         # belongings stay where they fell
+            self.drop(item, p.x, p.y, n, spread=1.0)
+        p.inv = {}
+        p.equipped = p.food = None
+        p.torch_time = 0.0
+        cause = self.death_cause(p)
+        self.say_all("%s is down%s! Back with the tribe in %d seconds." %
+                     (p.name, " (killed by %s)" % cause if cause else "", RESPAWN_TIME), RED)
+
+    def carry_over(self, old, new, big=False):
+        """Sailing on: keep belongings and condition (a rest on the raft tops health up a little)."""
+        new.trait = old.trait or new.trait
+        if old.dead:
+            new.health = 60.0                       # fished out of the water, empty-handed
+            return
+        new.inv = dict(old.inv)
+        new.equipped, new.food, new.ammo = old.equipped, old.food, old.ammo
+        new.torch_time = old.torch_time
+        new.wound = old.wound
+        new.health = min(100.0 - old.wound, max(old.health, 60.0))
+        new.hunger = old.hunger
+        new.thirst = old.thirst
+        new.rot = dict(old.rot)
+        new.notes = set(old.notes)
+        if big:                                     # the Big Raft: arrive rested, fed and watered
+            new.health = new.max_health
+            new.hunger = max(new.hunger, 80.0)
+            new.thirst = 100.0
+
+    def respawn(self, p):
+        buddy = next((q for q in self.players if not q.dead), None)
+        if buddy is None:
+            return
+        p.x, p.y = self.free_spot_near(buddy.x, buddy.y)
+        p.dead = False
+        p.health, p.wound = 60.0, 0.0
+        p.hunger = max(p.hunger, 60.0)
+        p.thirst = max(p.thirst, 60.0)
+        p.stamina, p.exhausted = 60.0, False
+        p.stun_t = p.slow_t = p.poison_t = 0.0
+        p.wet = 0.0
+        with self.as_player(p):
+            self.say("%s is back! (your things are where you fell)" % p.name, GOLD)
+
+    WEAPON_KINDS = ("club", "spear", "knife", "axe", "pick", "hammer", "bow", "boomerang", "bola", "rock")
+    AMMO = ("Arrow", "Fire Arrow")                           # each kind you carry is its own bow entry
+
+    @staticmethod
+    def weapon_kind(item):
+        """Which family a weapon belongs to: the weapon cycle shows only the best of each.
+        Tar (sticky) and flaming varieties are families of their own, so they stay selectable."""
+        w = ITEMS[item]
+        base = Game._base_kind(item)
+        if w.get("sticky"):
+            return base + "_tar"
+        if w.get("fire"):
+            return base + "_fire"
+        return base
+
+    @staticmethod
+    def _base_kind(item):
+        w = ITEMS[item]
+        if w.get("bow"):
+            return "bow"
+        if w.get("knife"):
+            return "knife"
+        tool = w.get("tool")
+        if tool:
+            return {"chop": "axe", "mine": "pick", "smash": "hammer"}[tool]
+        m = w.get("missile")
+        if m in ("boomerang", "bola", "rock"):
+            return m
+        if m == "spear" or w.get("held") == "caveman_spear":
+            return "spear"
+        return "club"
+
+    @staticmethod
+    def weapon_rank(item):
+        w = ITEMS[item]
+        return (w["dmg"], bool(w.get("heavy")), w.get("throw", 0), bool(w.get("sticky")))
+
+    def best_of_kind(self, kind):
+        have = [i for i in ITEMS if "dmg" in ITEMS[i] and self.player.count(i) and self.weapon_kind(i) == kind]
+        return max(have, key=self.weapon_rank) if have else None
+
+    def weapons(self):
+        """Bare hands, then the best weapon you own of each kind (no scrolling past three lesser knives).
+        Entries are (item, ammo): the bow appears once per kind of arrow you carry."""
+        out = [(None, None)]
+        for kind in self.WEAPON_KINDS:
+            for k in (kind, kind + "_tar", kind + "_fire"):
+                best = self.best_of_kind(k)
+                if not best:
+                    continue
+                if ITEMS[best].get("bow"):
+                    ammo = [a for a in self.AMMO if self.player.count(a)]
+                    out += [(best, a) for a in ammo] or [(best, None)]
+                else:
+                    out.append((best, None))
+        if self.bait_meat():
+            out.append(("Meat Bait", None))                 # throw meat to distract beasts / tame wolves
+        return out
+
+    BAIT_ORDER = ("Rotten Meat", "Raw Meat", "Cooked Meat", "Smoked Meat")
+
+    def bait_meat(self):
+        """The piece of meat Meat Bait would throw next (the least useful to you first)."""
+        return next((m for m in self.BAIT_ORDER if self.player.count(m)), None)
+
+    def throw_bait(self):
+        p = self.player
+        meat = self.bait_meat()
+        if meat is None:
+            p.equipped = None
+            self.say("Out of meat to throw.", GREY)
+            return
+        # aim at the nearest beast roughly in front, landing a little short of it
+        angle, dist = p.facing, 9.0
+        best = None
+        for r in self.animals:
+            if getattr(r, "owner", None) is not None:
+                continue
+            dx, dy = r.x - p.x, r.y - p.y
+            d = math.hypot(dx, dy)
+            off = abs((math.atan2(dy, dx) - p.facing + math.pi) % (2 * math.pi) - math.pi)
+            if d <= 14 and off < 0.6 and (best is None or d < best[0]):
+                best = (d, math.atan2(dy, dx))
+        if best:
+            angle, dist = best[1], max(2.0, best[0] - 1.8)
+        p.facing = angle
+        p.take(meat)
+        ground = self.island.ground(p.x, p.y)
+        pj = Projectile(meat, p.x + math.cos(angle) * 0.35, p.y + math.sin(angle) * 0.35, ground + 1.45,
+                        angle, dist, 11.0, 0, "food", delay=0.1)
+        pj.owner = p
+        self.projectiles.append(pj)
+        p.attack_t, p.action, p.action_asset, p.action_len = 0.0, "throw", p.look_asset("caveman_meat"), 0.33
+        p.cooldown = 0.55
+        self.spend(THROW_COST * 0.5)
+        self.slot_flash["weapon"] = 0.25
+        self.sfx.play("throw", 0.7)
+        self.note("bait", "Thrown meat distracts predators - and feed a dire wolf 3 times to tame it.", GOLD)
+        if not self.bait_meat():
+            p.equipped = None
+            self.say("That was the last of your meat.", GREY)
+
+    def ammo(self):
+        """The arrow the bow will shoot: the chosen kind, else whatever's left."""
+        p = self.player
+        if p.ammo and p.count(p.ammo):
+            return p.ammo
+        return next((a for a in self.AMMO if p.count(a)), None)
+
+    def consumables(self):
+        return [i for i in ITEMS if ("food" in ITEMS[i] or "drink" in ITEMS[i] or "toss" in ITEMS[i]) and self.player.count(i)]
+
+    def cycle_weapon(self, d=1):
+        p = self.player
+        opts = self.weapons()
+        if len(opts) == 1:
+            self.say("No weapons yet - craft a Club (C).", GREY)
+        cur = (p.equipped, self.ammo() if p.equipped and ITEMS[p.equipped].get("bow") else None)
+        if cur in opts:
+            i = opts.index(cur)
+        elif p.equipped:                                    # holding a lesser one: count it as its kind's slot
+            best = self.best_of_kind(self.weapon_kind(p.equipped))
+            i = next((k for k, o in enumerate(opts) if o[0] == best), 0)
+        else:
+            i = 0
+        p.equipped, ammo = opts[(i + d) % len(opts)]
+        if ammo:
+            p.ammo = ammo
+        self.slot_flash["weapon"] = 0.4
+
+    def cycle_food(self, d=1):
+        p = self.player
+        opts = self.consumables()
+        if not opts:
+            self.say("Nothing to eat. Try berry bushes and trees.", GREY)
+            return
+        i = opts.index(p.food) if p.food in opts else (-1 if d > 0 else 0)
+        p.food = opts[(i + d) % len(opts)]
+        self.slot_flash["food"] = 0.4
+
+    def use_consumable(self):
+        p = self.player
+        if p.food is None or not p.count(p.food):
+            opts = self.consumables()
+            p.food = opts[0] if opts else None
+        food = p.food
+        if not food:
+            self.say("Nothing to eat!", RED)
+            return
+        info = ITEMS[food]
+        if "toss" in info:
+            self.say("Toss it (G / right-stick click) to throw it burning: scares beasts off, sets dry grass alight.", GREY)
+            return
+        if "drink" in info:
+            if p.thirst > 97:
+                self.say("Not thirsty.", GREY)
+                return
+            p.take(food)
+            p.add(info["empty"])
+            p.thirst = min(100.0, p.thirst + info["drink"])
+            self.sfx.play("splash", 0.4)
+            self.say("Glug glug. Ahh.", (120, 180, 255))
+            if p.food is None:
+                opts = self.consumables()
+                p.food = opts[0] if opts else None
+            self.slot_flash["food"] = 0.3
+            return
+        glut = 1.5 if self.trait() == "Glutton" else 1.0
+        helps = p.health < p.max_health or (info.get("mend") and p.wound > 0)
+        if p.hunger > 95 and not helps:
+            self.say("%s is full." % p.name, GREY)
+            return
+        p.take(food)
+        p.hunger = min(100, p.hunger + info["food"] * glut)
+        p.thirst = min(100.0, p.thirst + {"Red Fruit": 10, "Red Berry": 3}.get(food, 0))   # juicy
+        if info.get("mend") and p.wound > 0:
+            p.wound = max(0.0, p.wound - info["mend"] * glut)
+            self.say("Wounds mend. Max health %d." % p.max_health, GOLD)
+        p.heal(info.get("heal", 0) * glut)
+        self.sfx.play("eat", 0.7)
+        if random.random() < info.get("sick", 0):
+            p.health -= 8
+            self.blame("bad meat")
+            self.say("%s... tummy hurts." % ("Rotten meat" if food == "Rotten Meat" else "Raw meat"), RED)
+            self.sfx.play("grunt_hurt", 0.6)
+        else:
+            self.say("Ate %s. Nom." % food)
+            self.sfx.play("grunt_eat", 0.55, chance=0.5)
+        if p.food is None:                      # ate the last one: move on to the next kind
+            opts = self.consumables()
+            p.food = opts[0] if opts else None
+        self.slot_flash["food"] = 0.3
+
+    # ------------------------------------------------------------------ crafting menu
+    CAT_SHORT = {"Fire & Cooking": "Fire", "Shelter & Storage": "Shelter", "Clothing & Armor": "Clothing"}
+
+    def craft_categories(self):
+        cats = []
+        for rc in self.recipes:
+            if rc.category not in cats:
+                cats.append(rc.category)
+        return ["All"] + cats
+
+    def craft_list(self, tab=None):
+        """Recipes in a tab, craftable ones first (otherwise in recipes.csv order)."""
+        cat = self.craft_categories()[self.craft_tab if tab is None else tab]
+        rcs = [rc for rc in self.recipes if cat == "All" or rc.category == cat]
+        return sorted(rcs, key=lambda rc: not self.can_craft(rc))
+
+    def craft_selected(self):
+        lst = self.craft_list()
+        if self.craft_pick not in lst:
+            self.craft_pick = lst[0] if lst else None
+        return self.craft_pick
+
+    def craft_move(self, d):
+        self.sfx.play("ui_move", 0.4)
+        lst = self.craft_list()
+        if lst:
+            i = lst.index(self.craft_selected())
+            self.craft_pick = lst[(i + d) % len(lst)]
+
+    def craft_tab_move(self, d):
+        self.sfx.play("ui_move", 0.5)
+        self.craft_tab = (self.craft_tab + d) % len(self.craft_categories())
+        self.craft_pick = None              # lands on the tab's first (most craftable) recipe
+
+    def can_craft(self, rc):
+        return (all(self.player.count(n) >= c for n, c in rc.ingredients) and
+                all(has_need(self.player.inv, need) for need in rc.needs))
+
+    def craft(self, rc):
+        p = self.player
+        if not self.can_craft(rc):
+            self.say("Need more stuff for %s." % rc.result, RED)
+            return
+        place = ITEMS[rc.result].get("place")
+        if place:
+            spot = self.place_spot(place)
+            if not spot:
+                return
+        for n, c in rc.ingredients:
+            p.take(n, c)
+        if place:
+            pr = self.add_prop(Prop(place, *spot))
+            # most things open toward the builder; a wall faces out, its braces on the builder's side
+            turn = 0.0 if place in ("wall", "spike_wall") else math.pi
+            pr.facing = round((p.facing + turn) / (math.pi / 4)) * math.pi / 4
+            p.crafting = False
+            self.say("%s built %s!" % (p.name, rc.result), GOLD)
+            self.sfx.play("craft", 0.8)
+            self.sfx.play("grunt_craft", 0.7)
+            if place in ("wooden_raft", "big_raft"):
+                self.say("Use it (Space) to sail away!", GOLD)
+            return
+        p.add(rc.result, rc.qty)
+        self.say("Crafted %s!" % rc.result, GOLD)
+        self.sfx.play("craft", 0.8)
+        self.sfx.play("grunt_craft", 0.6, chance=0.6)
+        w = ITEMS[rc.result]
+        if "dmg" in w and p.equipped is None:
+            p.equipped = rc.result
+            self.slot_flash["weapon"] = 0.6
+
+    def place_spot(self, kind):
+        p = self.player
+        x, y = p.x + math.cos(p.facing) * 1.8, p.y + math.sin(p.facing) * 1.8
+        isl = self.island
+        if kind in ("wooden_raft", "big_raft"):
+            near_water = any(isl.height(x + math.cos(a) * 2.5, y + math.sin(a) * 2.5) < -0.3
+                             for a in [k * math.pi / 6 for k in range(12)])
+            if not near_water or isl.height(x, y) > 1.0:
+                self.say("The raft must be built at the water's edge.", RED)
+                return None
+            return x, y
+        if isl.height(x, y) < 0.05 or self.blocked(x, y, 0.8):
+            self.say("No room here. Face an open spot.", RED)
+            return None
+        return x, y
+
+    # ------------------------------------------------------------------ music
+    DAY_TRACKS = ("day", "day_beach", "day_march")
+    NIGHT_TRACKS = ("night", "night_ocarina")
+
+    def in_danger(self):
+        """Something is hunting a local caveman (or the island boss is on the loose nearby)."""
+        guest = self.client is not None
+        for q in self.local_players:
+            if q.dead or q.health <= 0:
+                continue
+            for a in self.animals:
+                if a.dead or getattr(a, "owner", None) is not None:
+                    continue
+                d = math.hypot(a.x - q.x, a.y - q.y)
+                if guest:                          # guests only see animation: an attacking beast close by
+                    if d < 12 and a.anim == "attack" and a.sp.attack > 0:
+                        return True
+                    continue
+                if getattr(a, "boss", False) and d < 30 and not getattr(a, "returning", False) and (a.alerted or a.angry > 0):
+                    return True
+                if d < 20 and a.angry > 0 and not a.calf and not getattr(a, "stampede", None):
+                    return True
+        return False
+
+    def pick_music(self, dt):
+        """Battle music while something hunts you (held a few seconds after), otherwise a day or night tune
+        that changes with each new day and island."""
+        self.battle_t = getattr(self, "battle_t", 0.0)
+        if self.in_danger():
+            self.battle_t = 7.0 if self.battle_t > 0 or getattr(self, "calm_t", 9) > 1.5 else self.battle_t
+        else:
+            self.battle_t = max(0.0, self.battle_t - dt)
+        self.calm_t = 0.0 if self.battle_t > 0 else getattr(self, "calm_t", 9) + dt
+        if self.battle_t > 0:
+            return "battle"
+        k = self.level + self.day() - 2          # Island 1, day 1 starts on the original tunes
+        if self.quirk == "winter":
+            return "winter_night" if self.darkness() > 0.5 else "winter"
+        if self.darkness() > 0.5:
+            return self.NIGHT_TRACKS[k % len(self.NIGHT_TRACKS)]
+        return self.DAY_TRACKS[k % len(self.DAY_TRACKS)]
+
+    # ------------------------------------------------------------------ update
+    def update(self, dt):
+        if self.client is not None and self.client.state != "playing":
+            self.client.poll(self)          # joining: nothing to run until the host's island arrives
+            return
+        if self.state == "dead":
+            self.music.want("death", loop=False)
+        elif self.state == "won":
+            self.music.want("victory", loop=False)
+        else:
+            self.music.want(self.pick_music(dt))
+        self.music.update()
+        if self.menu is not None and not self.networked:
+            return                          # the Esc menu pauses a local game (a net game keeps going)
+        self.fade_t = max(0.0, self.fade_t - dt)
+        self.intro_t = max(0.0, self.intro_t - dt)
+        self.cam.update(dt)
+        for q in self.players:
+            q.hurt_t = max(0.0, q.hurt_t - dt)
+            for k in q.slot_flash:
+                q.slot_flash[k] = max(0.0, q.slot_flash[k] - dt)
+            for m in q.messages:
+                m[1] -= dt
+            q.messages = [m for m in q.messages if m[1] > 0]
+        if self.state in ("dead", "won"):
+            self.end_t += dt
+        if self.client is not None:
+            self.client.update(self, dt)    # a guest: the host runs the world
+            return
+        if self.state != "play":
+            if self.host is not None:
+                self.host.update(self, dt)
+            return
+        self.time += dt
+        self.read_local_inputs()
+        for q in self.players:
+            with self.as_player(q):
+                self.update_player(dt)
+        if self.state != "play":
+            return
+        lp = self.local_players[0] if self.local_players else self.players[0]
+        fire = self.nearest_fire(lp.x, lp.y)                 # campfire crackle gets louder as you get close
+        self.sfx.fire_volume(max(0.0, 1 - fire[2] / 14) * 0.6 if fire else 0.0)
+        for it in self.pickups:
+            it.delay -= dt
+            it.pop = max(0.0, it.pop - dt)
+        for pr in self.props:
+            if pr.cooldown > 0:
+                pr.cooldown -= dt
+            if pr.flash > 0:
+                pr.flash -= dt
+        self.update_projectiles(dt)
+        self.update_extras(dt)
+        self.path_budget = 2            # A* searches allowed this frame (see Animal.nav_target)
+        living = [q for q in self.players if not q.dead]
+        for r in self.animals[:]:
+            r.flash = max(0, r.flash - dt)
+            if not living:
+                break
+            prey = min(living, key=lambda q: (q.x - r.x) ** 2 + (q.y - r.y) ** 2)
+            if abs(r.x - prey.x) < ANIMAL_ACTIVE and abs(r.y - prey.y) < ANIMAL_ACTIVE:
+                if any(abs(r.x - q.x) < 45 and abs(r.y - q.y) < 45 for q in self.local_players):
+                    self.sprites.warm(r.sp.asset, r.scale)          # stream its sprites in before it's on screen
+                with self.as_player(prey):                          # it hunts / flees / reacts to its nearest human
+                    r.update(self, dt)
+        self.update_traps(dt)
+        self.update_spike_walls(dt)
+        self.separate_animals()
+        self.update_spits(dt)
+        self.sprites.pump(4)
+        self.animal_timer -= dt
+        if self.animal_timer <= 0:
+            self.animal_timer = 3.0
+            self.maintain_animals()
+            self.sprites.evict()
+        self.shake = max(0.0, self.shake - dt)
+        self.follow_camera(dt)
+        if self.host is not None:
+            self.host.update(self, dt)
+
+    def read_local_inputs(self):
+        """Keyboard (player 1) and each local controller -> every local player's move direction."""
+        keys = pygame.key.get_pressed()
+        for q in self.local_players:
+            if q.dead or q.crafting:
+                q.inp = (0.0, 0.0, False)
+                continue
+            ix = iy = 0.0
+            run = False
+            if q.pad_slot == 0:
+                ix = (keys[pygame.K_d] or keys[pygame.K_RIGHT]) - (keys[pygame.K_a] or keys[pygame.K_LEFT])
+                iy = (keys[pygame.K_s] or keys[pygame.K_DOWN]) - (keys[pygame.K_w] or keys[pygame.K_UP])
+                run = bool(keys[pygame.K_LSHIFT] or keys[pygame.K_RSHIFT])
+            if not (ix or iy):
+                ix, iy = self.pad.move(q.pad_slot)                # analog left stick: any direction
+            run = run or self.pad.runs.get(q.pad_slot, False)
+            if ix or iy:
+                wx, wy = self.cam.screen_dir_to_world(ix, iy)
+                n = math.hypot(wx, wy)
+                q.inp = (wx / n, wy / n, run)
+            else:
+                q.inp = (0.0, 0.0, run)
+
+    def follow_camera(self, dt):
+        """Local players share the camera: it sits between them (smoothing height so bumps don't jitter)."""
+        group = [q for q in self.local_players if not q.dead] or self.local_players
+        if not group:
+            return
+        x = sum(q.x for q in group) / len(group)
+        y = sum(q.y for q in group) / len(group)
+        cz = self.cam.fz + (self.island.ground(x, y) - self.cam.fz) * min(1, dt * 4)
+        self.cam.focus(x, y, cz)
+
+    def update_player(self, dt):
+        """One player's turn: moving, effort, hunger, weather, picking things up, status effects."""
+        p = self.player
+        if p.dead:
+            p.respawn_t -= dt
+            if p.respawn_t <= 0:
+                self.respawn(p)
+            return
+        mx, my, want_run = p.inp
+        if self.update_ragdoll(p, dt):
+            mx = my = 0.0
+            want_run = False
+        if p.stun_t > 0:
+            p.stun_t -= dt
+            mx = my = 0.0
+        moving = (mx or my) and p.attack_t < 0
+        p.push = (mx, my) if moving else None             # (spike walls only jab a caveman walking into them)
+        if p.exhausted and p.stamina > 25:
+            p.exhausted = False
+        p.running = bool(moving and want_run and not p.exhausted)
+        sp = p.speed * (0.55 if self.island.height(p.x, p.y) < 0 else 1.0) * (0.5 if p.slow_t > 0 else 1.0)
+        sp *= (RUN_MULT if p.running else 1.0) * self.tired_factor()
+        logs = p.count("Big Log")
+        if logs:
+            sp *= max(0.55, 1 - 0.08 * logs)                # heavy logs: let a tribemate keep watch
+            if logs >= 3:
+                self.note("heavy", "Big Logs are heavy - carrying %d slows you down." % logs, GREY)
+        if p.trait == "Swift":
+            sp *= 1.12
+        if any(q.kind == "spike_pit" and abs(q.x - p.x) < 0.9 and abs(q.y - p.y) < 0.9
+               for q in self.props_near(p.x, p.y, 1)):
+            sp *= 0.5                                       # picking your way across your own spike pit
+        if self.island.biome_at(p.x, p.y) == TAR:
+            sp *= 0.3                                       # stuck in the tar
+            if moving:
+                self.note("tar", "Sticky tar! You can barely move.", RED)
+        p.cur_speed = sp                                    # (net guests predict their own movement with this)
+        if moving:
+            ox, oy = p.x, p.y
+            p.facing = math.atan2(my, mx)
+            p.move(self, mx * sp, my * sp, dt)
+            if p.local and len(self.local_players) > 1:     # local co-op: stay on one screen together
+                for q in self.local_players:
+                    if q is not p and not q.dead and math.hypot(p.x - q.x, p.y - q.y) > LEASH:
+                        if math.hypot(p.x - q.x, p.y - q.y) > math.hypot(ox - q.x, oy - q.y):
+                            p.x, p.y = ox, oy
+            p.anim = "walk"
+            p.anim_t += dt * sp / p.speed                  # legs keep pace with the speed
+            if p.running:
+                self.spend(RUN_COST * dt * (1.2 if p.trait == "Swift" else 1.0) * (0.75 if self.has_trophy("tusk") else 1.0))
+        else:
+            p.anim = "idle"
+        cap = self.stamina_max()
+        if not moving and p.attack_t < 0:                  # catching your breath (slower when hungry)
+            p.stamina = min(cap, p.stamina + REST_REGEN * (0.4 + 0.6 * p.hunger / 100) * dt *
+                            (1.4 if self.has_trophy("tusk") else 1.0))
+        if p.stamina > cap:                                 # hunger shrinks the tank
+            p.stamina = max(cap, p.stamina - 8 * dt)
+        if p.attack_t >= 0:
+            p.attack_t += dt
+            if p.attack_t >= (p.action_len or p.attack_len):
+                p.attack_t = -1
+        p.cooldown -= dt
+        p.flash = max(0, p.flash - dt)
+
+        # survival
+        p.hunger = max(0.0, p.hunger - dt * (0.32 if moving else 0.24) * self.diff["hunger"] *
+                       (1.3 if p.trait == "Glutton" else 1.0))
+        self.update_survival_extras(dt, moving)
+        starve = self.hunger_damage()
+        if starve:
+            p.health -= dt * starve
+            self.blame("starvation")
+            if int(self.time) % 10 == 0 and int(self.time - dt) % 10 != 0:
+                self.say("%s is %s!" % (p.name, "starving" if starve >= 3 else "very hungry" if starve == 2 else "hungry"), RED)
+        self.update_torch(dt)
+        self.update_weather(dt)
+        if p.poison_t > 0:
+            p.poison_t -= dt
+            p.health -= dt * 2.0
+            self.blame("venom")
+        p.slow_t = max(0.0, p.slow_t - dt)
+        if p.health <= 0:
+            self.die()
+            return
+
+        # footsteps on walk frames 0 and 2
+        if p.anim == "walk":
+            f = int(p.anim_t * p.walk_fps) % 4
+            if f != self.step_frame and f in (0, 2):
+                self.sfx.play("step", 0.22)
+            self.step_frame = f
+        # walk-over pickups
+        for it in self.pickups[:]:
+            if it.delay <= 0 and abs(it.x - p.x) < 0.7 and abs(it.y - p.y) < 0.7:
+                if math.hypot(it.x - p.x, it.y - p.y) < 0.6:
+                    self.pick_up(it)
+
+    # ------------------------------------------------------------------ drawing
+    def shadow(self, r):
+        s = self.shadows.get(r)
+        if s is None:
+            ppu = self.cam.ppu
+            w, h = int(r * 2 * ppu), int(r * 2 * ppu * SIN_E)
+            s = pygame.Surface((w, h), pygame.SRCALPHA)
+            for k in range(6):
+                t = 1 - k / 6
+                pygame.draw.ellipse(s, (0, 0, 0, 16), (w * (1 - t) / 2, h * (1 - t) / 2, w * t, h * t))
+            self.shadows[r] = s
+        return s
+
+    def draw(self):
+        view = self.local_players[0] if self.local_players else self.player
+        with self.as_player(view):
+            self._draw()
+
+    def _draw(self):
+        scr = self.screen
+        cam = self.cam
+        p = self.player
+        scr.fill(OCEAN_DEEP)
+        if cam.turning:
+            self.island.draw_live(scr, cam)
+            self.island.prewarm(cam.at_rest(), budget=1)    # build the destination angle's cache meanwhile
+        else:
+            self.island.draw(scr, cam)
+        self.draw_sparkles()
+
+        # gather what's on screen
+        ents = [e for e in self.props_near(p.x, p.y, 24)]
+        ents += [e for e in self.pickups if abs(e.x - p.x) < 24 and abs(e.y - p.y) < 24]
+        ents += [e for e in self.animals if abs(e.x - p.x) < 32 and abs(e.y - p.y) < 32]
+        ents += [e for e in self.projectiles if e.delay <= 0]
+        ents += [q for q in self.players if not q.dead]
+        vis = []
+        for e in ents:
+            z = self.island.ground(e.x, e.y)
+            sx, sy = cam.to_screen(e.x, e.y, z)
+            if -400 < sx < WIDTH + 400 and -100 < sy < HEIGHT + 600:
+                vis.append((cam.depth(e.x, e.y), sx, sy, e))
+        vis.sort(key=lambda v: v[0])
+        for _, sx, sy, e in vis:
+            if e.shadow:
+                sh = self.shadow(e.shadow)
+                scr.blit(sh, (sx - sh.get_width() / 2, sy - sh.get_height() / 2))
+        pd = cam.depth(p.x, p.y)
+        psx, psy = cam.to_screen(p.x, p.y, self.island.ground(p.x, p.y))
+        for depth, sx, sy, e in vis:
+            fr = e.frame(self)
+            lift = 0
+            if isinstance(e, Pickup) and e.pop > 0:
+                lift = math.sin(e.pop / 0.35 * math.pi) * 18
+            elif isinstance(e, Projectile):
+                lift = (e.alt - self.island.ground(e.x, e.y)) * cam.ppu * COS_E
+            elif isinstance(e, Animal) and e.sp.flying:
+                lift = e.alt * cam.ppu * COS_E
+            elif isinstance(e, Animal) and getattr(e, "stuck_pit", None) is not None:
+                lift = -0.35 * cam.ppu * COS_E                # down among the stakes
+            elif isinstance(e, Player) and (e.alt > 0 or e.tumble):
+                lift = e.alt * cam.ppu * COS_E               # ragdoll: tumble through the air, then lie flat
+                img = fr.flash() if e.flash > 0 else fr.img
+                rot = pygame.transform.rotate(img, math.degrees(e.tumble))
+                cy = sy - lift - fr.ay * 0.5 * abs(math.cos(e.tumble)) - 10 * abs(math.sin(e.tumble))
+                scr.blit(rot, rot.get_rect(center=(sx, cy)))
+                continue
+            z = fr.zoom
+            x, y = sx - fr.ax * z, sy - fr.ay * z - lift
+            w, h = fr.img.get_width() * z, fr.img.get_height() * z
+            img = fr.img
+            if e.flash > 0:
+                img = fr.flash()
+            elif e.big and depth > pd and abs(psx - sx) < w * 0.3 and y < psy - 30 < y + h * 0.8:
+                img = fr.ghost()
+            if z != 1.0:
+                img = pygame.transform.scale(img, (int(w), int(h)))
+            scr.blit(img, (x, y))
+        if len(self.players) > 1:                                  # name tags over the tribe
+            for q in self.players:
+                if not q.dead:
+                    nx, ny = cam.to_screen(q.x, q.y, self.island.ground(q.x, q.y) + 2.2)
+                    self.text(q.name, (nx, ny), self.small, PLAYER_COLORS[q.slot % 4], center=True)
+        self.draw_fires()
+        self.draw_meteors()
+        for s in self.spits:                                       # venom globs
+            gx, gy = cam.to_screen(s.x, s.y, self.island.ground(s.x, s.y) + 1.0)
+            pygame.draw.circle(scr, (120, 200, 60), (gx, gy), 6)
+            pygame.draw.circle(scr, (200, 255, 140), (gx - 2, gy - 2), 2)
+
+        self.draw_weather()
+        self.draw_night(vis)
+        hurt = max([q.hurt_t for q in self.local_players] + [0])
+        if hurt > 0:
+            v = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            v.fill((180, 0, 0, int(110 * hurt / 0.35)))
+            scr.blit(v, (0, 0))
+        if self.fade_img is not None and self.fade_t > 0:
+            self.fade_img.set_alpha(int(255 * min(1, self.fade_t / 0.25)))
+            scr.blit(self.fade_img, (0, 0))
+        self.draw_hud()
+        crafter = next((q for q in self.local_players if q.crafting), None)
+        if crafter is not None:
+            with self.as_player(crafter):
+                self.draw_craft()
+        elif self.state in ("dead", "won"):
+            self.draw_end()
+        if self.menu is not None:
+            self.draw_menu()
+
+    def draw_menu(self):
+        scr = self.screen
+        ov = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        ov.fill((10, 6, 4, 170))
+        scr.blit(ov, (0, 0))
+        box = pygame.Rect(WIDTH / 2 - 210, HEIGHT / 2 - 245, 420, 450)
+        panel = pygame.Surface(box.size, pygame.SRCALPHA)
+        panel.fill((*PANEL, 240))
+        scr.blit(panel, box)
+        pygame.draw.rect(scr, GOLD, box, 2, border_radius=8)
+        self.text("PAUSED" if not self.networked else "MENU  (the game keeps going)", (WIDTH / 2, box.y + 34), self.big, GOLD, center=True)
+        self.text("Leaving loses %s's island." % self.player.name if self.client is None else "You can rejoin while the host plays.",
+                  (WIDTH / 2, box.y + 66), self.small, GREY, center=True)
+        if self.host is not None:                    # how friends find this game
+            info = pygame.Rect(box.x, box.bottom + 8, box.w, 30 + 20 * len(self.host.address_lines()))
+            pnl = pygame.Surface(info.size, pygame.SRCALPHA)
+            pnl.fill((*PANEL, 240))
+            scr.blit(pnl, info)
+            pygame.draw.rect(scr, GOLD, info, 1, border_radius=6)
+            self.text("Game name: %s" % self.host.name, (info.x + 14, info.y + 6), self.font, GOLD)
+            for k, (label, addr) in enumerate(self.host.address_lines()):
+                self.text("%s:  %s" % (label, addr), (info.x + 14, info.y + 32 + 20 * k), self.small, WHITE)
+        for i, (r, (_, label)) in enumerate(zip(self.menu_buttons(), self.menu_items())):
+            sel = i == self.menu
+            pygame.draw.rect(scr, (110, 86, 40) if sel else (60, 48, 36), r, border_radius=6)
+            if sel:
+                pygame.draw.rect(scr, GOLD, r, 2, border_radius=6)
+            self.text(label, r.center, self.font, WHITE if sel else GREY, center=True)
+        hint = "A choose    B keep playing" if self.pad.active else "Esc keep playing    Y quit    F11 fullscreen    M music"
+        self.text(hint, (WIDTH / 2, box.bottom - 18), self.small, GREY, center=True)
+
+    def draw_sparkles(self):
+        cam = self.cam
+        p = self.player
+        while len(self.sparkles) < 70:
+            x, y = p.x + random.uniform(-26, 26), p.y + random.uniform(-26, 26)
+            if self.island.height(x, y) < -0.8:
+                self.sparkles.append([x, y, 0.0, random.uniform(1.5, 3.5)])
+            elif random.random() < 0.3:
+                self.sparkles.append([0, 0, 9, 0])        # placeholder that dies at once
+        keep = []
+        dt = 1 / 60
+        for s in self.sparkles:
+            s[2] += dt
+            if s[2] >= s[3] or abs(s[0] - p.x) > 30 or abs(s[1] - p.y) > 30:
+                continue
+            keep.append(s)
+            a = math.sin(s[2] / s[3] * math.pi)
+            sx, sy = cam.to_screen(s[0], s[1], 0)
+            if 0 < sx < WIDTH and 0 < sy < HEIGHT:
+                c = (int(31 + 150 * a), int(95 + 130 * a), int(139 + 100 * a))
+                w = 6 + 6 * a
+                pygame.draw.line(self.screen, c, (sx - w, sy), (sx + w, sy), 2)
+        self.sparkles = keep
+
+    def draw_weather(self, dt=1 / 60):
+        scr = self.screen
+        m = self.weather.mix
+        # one combined tint: warm haze, cold blue, white snow-light, rain gloom, grey smoke
+        parts = ((m["hot"], (255, 190, 110), 45), (m["cold"], (180, 210, 255), 45), (m["snow"], (190, 200, 222), 85),
+                 (m["rain"], (55, 65, 85), 75), (m["smoke"], (95, 88, 82), 130))
+        alpha = sum(w * a for w, _, a in parts)
+        if alpha > 2:
+            col = [sum(w * a * c[k] for w, c, a in parts) / alpha for k in range(3)]
+            if not hasattr(self, "_tint"):
+                self._tint = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+            alpha *= min(1.5, self.diff["weather"] ** 0.5)
+            self._tint.fill((int(col[0]), int(col[1]), int(col[2]), int(min(190, alpha))))
+            scr.blit(self._tint, (0, 0))
+        # particles: rain streaks, snowflakes, ash
+        vis = min(1.8, self.diff["weather"] ** 0.8)          # storms look wilder on later islands
+        want = {"rain": int(280 * m["rain"] * vis), "snow": int(300 * m["snow"] * vis), "ash": int(110 * m["smoke"] * vis)}
+        have = {"rain": 0, "snow": 0, "ash": 0}
+        keep = []
+        for d in self.drops_fx:
+            kind = d[0]
+            if have[kind] >= want[kind]:
+                continue
+            have[kind] += 1
+            if kind == "rain":
+                d[1] -= 120 * dt
+                d[2] += 820 * dt
+                pygame.draw.line(scr, (170, 190, 220), (d[1], d[2]), (d[1] - 5, d[2] + 16), 1)
+            elif kind == "snow":
+                d[1] += math.sin(self.time * 1.5 + d[3]) * 25 * dt - 15 * dt
+                d[2] += 55 * dt
+                r = 3.4 if d[3] > 3 else 2.4
+                pygame.draw.circle(scr, (150, 160, 180), (d[1], d[2]), r + 1)      # faint outline: visible on pale ground
+                pygame.draw.circle(scr, (252, 253, 255), (d[1], d[2]), r)
+            else:
+                d[1] += 20 * dt
+                d[2] -= 18 * dt
+                pygame.draw.circle(scr, (70, 64, 60), (d[1], d[2]), 1.5)
+            if -20 < d[1] < WIDTH + 20 and -20 < d[2] < HEIGHT + 20:
+                keep.append(d)
+        for kind in have:
+            for _ in range(min(12, want[kind] - have[kind])):
+                keep.append([kind, random.uniform(0, WIDTH + 200), random.uniform(-40, HEIGHT) if kind != "ash" else HEIGHT + 10,
+                             random.uniform(0, 6.28)])
+        self.drops_fx = keep
+        # the volcano smokes (and on Volcano Isle, so does all the lava around you)
+        v = self.island.features.get("volcano")
+        p = self.player
+        if v and abs(v[0] - p.x) < 70 and abs(v[1] - p.y) < 70:
+            if random.random() < (0.6 if self.quirk == "volcano" else 0.25):
+                k = 2.5 if self.quirk == "volcano" else 1.0
+                self.puffs.append([v[0] + random.uniform(-k, k), v[1] + random.uniform(-k, k),
+                                   self.island.ground(v[0], v[1]) + 1, 0.8 * k ** 0.5, 0.0])
+        if self.quirk == "volcano":
+            lava = self.lava_near(p.x, p.y, 34)
+            if lava and random.random() < 0.8:
+                i, j = lava[random.randrange(len(lava))]
+                x, y = i + random.random(), j + random.random()
+                self.puffs.append([x, y, self.island.ground(x, y) + 0.3, 0.5, 2.5])   # (starts part-way: a shorter plume)
+        if self.puffs:
+            alive = []
+            for pf in self.puffs:
+                pf[2] += 1.6 * dt
+                pf[0] += 0.5 * dt
+                pf[3] += 0.35 * dt
+                pf[4] += dt
+                if pf[4] < 9 and abs(pf[0] - p.x) < 80 and abs(pf[1] - p.y) < 80:
+                    alive.append(pf)
+                    sx, sy = self.cam.to_screen(pf[0], pf[1], pf[2])
+                    r = int(pf[3] * self.cam.ppu * 0.5)
+                    a = int(150 * (1 - pf[4] / 9))
+                    if -r < sx < WIDTH + r and -r < sy < HEIGHT + r:
+                        s = self.smoke_puff(r)
+                        s.set_alpha(a)
+                        scr.blit(s, (sx - r, sy - r))
+            self.puffs = alive[-260:]
+
+    def lava_near(self, x, y, r):
+        """Lava tiles within a box around (x, y) - cached per 8 m step of the player."""
+        key = (int(x // 8), int(y // 8), r)
+        c = getattr(self, "_lava_cache", None)
+        if c is None or c[0] is not self.island or c[1] != key:
+            import numpy as np
+            t = getattr(self.island, "_lava_arr", None)
+            if t is None:
+                t = self.island._lava_arr = np.array(self.island.lava_tiles or [(-999, -999)])
+            m = (np.abs(t[:, 0] - x) < r) & (np.abs(t[:, 1] - y) < r)
+            self._lava_cache = c = (self.island, key, [tuple(v) for v in t[m]])
+        return c[2]
+
+    def smoke_puff(self, r):
+        r = max(4, r // 4 * 4)
+        key = ("puff", r)
+        s = self.lights.get(key)
+        if s is None:
+            s = pygame.Surface((r * 2, r * 2), pygame.SRCALPHA)
+            for k in range(8, 0, -1):
+                t = k / 8
+                pygame.draw.circle(s, (80, 76, 74, int(255 * (1 - t) ** 0.8)), (r, r), r * t)
+            self.lights[key] = s
+        return s
+
+    def light(self, r):
+        s = self.lights.get(r)
+        if s is None:
+            s = radial_light(r, (255, 210, 150))
+            self.lights[r] = s
+        return s
+
+    def draw_night(self, vis):
+        dk = self.darkness()
+        if dk <= 0:
+            return
+        base = (int(255 - 190 * dk), int(255 - 175 * dk), int(255 - 120 * dk))
+        mask = pygame.Surface((WIDTH, HEIGHT))
+        mask.fill(base)
+        ppu = self.cam.ppu
+        for _, sx, sy, e in vis:
+            if isinstance(e, Prop) and e.kind == "campfire":
+                l = self.light(int(7 * ppu))
+                mask.blit(l, (sx - l.get_width() / 2, sy - l.get_height() / 2 - 10))
+        p0 = self.player
+        for b in self.blazes:                             # wildfires light up the night
+            if abs(b["x"] - p0.x) < 26 and abs(b["y"] - p0.y) < 26:
+                bx, by = self.cam.to_screen(b["x"], b["y"], self.island.ground(b["x"], b["y"]))
+                l = self.light(int(4 * ppu * b["s"]) // 8 * 8)
+                mask.blit(l, (bx - l.get_width() / 2, by - l.get_height() / 2 - 10))
+        p = self.player
+        for i, j in self.island.lava_tiles:               # lava glows in the dark
+            if abs(i - p.x) < 26 and abs(j - p.y) < 26 and (i + j) % 2 == 0:
+                lx, ly = self.cam.to_screen(i + 0.5, j + 0.5, self.island.ground(i + 0.5, j + 0.5))
+                l = self.light(int(2.5 * ppu))
+                mask.blit(l, (lx - l.get_width() / 2, ly - l.get_height() / 2))
+        lit = []
+        for q in self.players:
+            if q.dead:
+                continue
+            with self.as_player(q):
+                on = self.torch_lit() if self.client is None else getattr(q, "net_torch", False)
+            if on:
+                qx, qy = self.cam.to_screen(q.x, q.y, self.island.ground(q.x, q.y))
+                lit.append((qx, qy))
+                flick = 1 + 0.04 * math.sin(self.time * 23) + 0.03 * math.sin(self.time * 37)
+                l = self.light(int(6 * ppu * flick) // 8 * 8)      # a handful of cached sizes, not one per frame
+                mask.blit(l, (qx - l.get_width() / 2, qy - l.get_height() / 2 - 20))
+        self.screen.blit(mask, (0, 0), special_flags=pygame.BLEND_RGB_MULT)
+        for qx, qy in lit:                                # the flame itself, held up beside the head
+            fx, fy = qx + 14, qy - 74
+            for rad, col in ((9, (255, 120, 20)), (6, (255, 190, 60)), (3, (255, 245, 200))):
+                pygame.draw.circle(self.screen, col, (fx, fy - 3 * math.sin(self.time * 17)),
+                                   rad * (1 + 0.15 * math.sin(self.time * 29 + rad)))
+
+    def text(self, s, pos, font=None, color=WHITE, center=False, shadow=True):
+        font = font or self.font
+        img = font.render(s, True, color)
+        r = img.get_rect(center=pos) if center else img.get_rect(topleft=pos)
+        if shadow:
+            sh = font.render(s, True, (0, 0, 0))
+            self.screen.blit(sh, r.move(2, 2))
+        self.screen.blit(img, r)
+        return r
+
+    def bar(self, x, y, w, frac, color, label):
+        pygame.draw.rect(self.screen, (15, 12, 9), (x, y, w, 16), border_radius=4)
+        pygame.draw.rect(self.screen, color, (x + 2, y + 2, max(0, (w - 4) * frac), 12), border_radius=3)
+        self.text(label, (x + 6, y - 1), self.small)
+
+    # Xbox face buttons in their usual colours, so the guide reads at a glance
+    CHIP_COLORS = {"A": (84, 170, 60), "B": (196, 58, 46), "X": (52, 110, 205), "Y": (214, 172, 34)}
+
+    def chip(self, x, y, label, h=22):
+        """A key / button cap. Returns its width."""
+        img = self.small.render(label, True, WHITE)
+        w = max(h, img.get_width() + 12)
+        col = self.CHIP_COLORS.get(label)
+        if col:
+            pygame.draw.ellipse(self.screen, col, (x, y, w, h)) if w == h else \
+                pygame.draw.rect(self.screen, col, (x, y, w, h), border_radius=h // 2)
+        else:
+            pygame.draw.rect(self.screen, (78, 66, 52), (x, y, w, h), border_radius=5)
+            pygame.draw.rect(self.screen, (150, 132, 108), (x, y, w, h), 1, border_radius=5)
+        self.screen.blit(img, img.get_rect(center=(x + w / 2, y + h / 2)))
+        return w
+
+    def chips(self, x, y, labels, h=22):
+        for lab in labels:
+            x += self.chip(x, y, lab, h) + 3
+        return x
+
+    def controls(self):
+        """What the guide bar shows, for the device in use. (keys, action) pairs."""
+        if self.menu is not None:
+            return ([(["D-pad"], "choose"), (["A"], "select"), (["B"], "back")] if self.pad.active else
+                    [(["W", "S"], "choose"), (["Enter"], "select"), (["Esc"], "back")])
+        if self.player.crafting:
+            return ([(["LB", "RB"], "category"), (["D-pad up/down"], "choose"), (["A"], "craft"), (["B"], "close")]
+                    if self.pad.active else
+                    [(["Q", "E"], "category"), (["W", "S"], "choose"), (["Enter", "Click"], "craft"),
+                     (["C"], "close")])
+        if self.pad.active:
+            return [(["L-stick"], "move"), (["L-click"], "run"), (["A"], "act"), (["LB", "RB"], "camera"),
+                    (["B"], "throw"), (["R-click"], "toss food"), (["D-pad up/down"], "weapon"),
+                    (["D-pad left/right"], "food"), (["X"], "eat"), (["Y"], "craft"), (["Start"], "menu")]
+        return [(["WASD"], "move"), (["Shift"], "run"), (["Space"], "act"), (["Q", "E"], "camera"),
+                (["R"], "throw"), (["G"], "toss food / torch"), (["1", "2"], "weapon"), (["3", "4"], "food"), (["F"], "eat"),
+                (["C"], "craft"), (["Esc"], "menu")]
+
+    def draw_guide(self):
+        """Control guide along the bottom edge. Returns the y of its top."""
+        h = 30
+        top = HEIGHT - h
+        bar = pygame.Surface((WIDTH, h), pygame.SRCALPHA)
+        bar.fill((16, 12, 9, 215))
+        self.screen.blit(bar, (0, top))
+        entries = self.controls()
+        # measure, then centre
+        widths = []
+        for keys, action in entries:
+            w = sum(max(22, self.small.size(k)[0] + 12) + 3 for k in keys) + self.small.size(action)[0] + 18
+            widths.append(w)
+        x = (WIDTH - sum(widths)) / 2
+        for (keys, action), w in zip(entries, widths):
+            nx = self.chips(x, top + 4, keys)
+            self.text(action, (nx + 2, top + 6), self.small, (225, 215, 195), shadow=False)
+            x += w
+        return top
+
+    def draw_equipped(self, x, bottom):
+        """The WEAPON and CONSUMABLE slots, with the buttons that change them. Returns the panel's top."""
+        p = self.player
+        pad = self.pad.active
+        w, row = 322, 64
+        top = bottom - (row * 2 + 12)
+        panel = pygame.Surface((w, row * 2 + 12), pygame.SRCALPHA)
+        panel.fill((*PANEL, 215))
+        self.screen.blit(panel, (x, top))
+        weapon = p.equipped
+        wstats = ITEMS[weapon] if weapon else FIST
+        detail = "Damage %d" % wstats["dmg"]
+        if weapon and ITEMS[weapon].get("tool"):
+            detail += "  -  %s" % {"chop": "chops trees", "mine": "breaks boulders",
+                                  "smash": "breaks walls & boulders"}.get(ITEMS[weapon]["tool"], "")
+        wname = weapon or "Bare fists"
+        if weapon == "Meat Bait":
+            meat = self.bait_meat()
+            n = sum(p.count(m) for m in self.BAIT_ORDER)
+            detail = "Throw: %s next  x%d meat" % (meat.lower(), n) if meat else "No meat!"
+        if weapon and ITEMS[weapon].get("bow"):
+            ammo = self.ammo()
+            if ammo:
+                wname = "Bow - %ss" % ammo
+                st = self.throw_stats(ammo)
+                detail = "Shoots %d dmg  x%d%s" % (st["dmg"], p.count(ammo), "  sets fires" if ITEMS[ammo].get("fire") else "")
+            else:
+                detail = "No arrows!"
+        if weapon and ITEMS[weapon].get("throw"):
+            st = self.throw_stats(weapon)
+            detail += "  throw %d%s  x%d" % (st["dmg"], " (%s)" % st["launcher"].lower() if st["boosted"] else "",
+                                             p.count(weapon))
+        food = p.food if p.food and p.count(p.food) else None
+        if food:
+            info = ITEMS[food]
+            if "drink" in info:
+                fdetail = "x%d   +%d thirst" % (p.count(food), info["drink"])
+            elif "toss" in info:
+                fdetail = "x%d   toss it burning (G)" % p.count(food)
+            else:
+                fdetail = "x%d   +%d food  +%d hp" % (p.count(food), info["food"], info.get("heal", 0)) + \
+                    ("  heals wounds" if info.get("mend") else "")
+        else:
+            fdetail = "nothing to eat"
+        rows = [
+            ("WEAPON", wname, weapon, detail, self.slot_flash["weapon"],
+             ["D-pad up/down"] if pad else ["1", "2"], None),
+            ("CONSUMABLE", food or "None", food, fdetail, self.slot_flash["food"],
+             ["D-pad left/right"] if pad else ["3", "4"], "X" if pad else "F"),
+        ]
+        for k, (label, name, item, det, flash, keys, use) in enumerate(rows):
+            ry = top + 6 + k * row
+            box = pygame.Rect(x + 6, ry, row - 6, row - 6)
+            pygame.draw.rect(self.screen, (70, 56, 40) if not flash else (130, 102, 48), box, border_radius=7)
+            pygame.draw.rect(self.screen, GOLD if (item and label == "WEAPON") or flash else
+                             GREEN if item else (100, 86, 66), box, 2, border_radius=7)
+            if item:
+                ic = self.sprites.icon(ITEMS[item]["sprite"], row - 16)
+                self.screen.blit(ic, ic.get_rect(center=box.center))
+            else:
+                self.text("-", box.center, self.big, GREY, center=True, shadow=False)
+            tx = box.right + 8
+            self.text(label, (tx, ry - 1), self.small, GREY, shadow=False)
+            self.text(name, (tx, ry + 13), self.font, GOLD if flash else WHITE)
+            self.text(det, (tx, ry + 35), self.small, (200, 190, 170), shadow=False)
+            cx = x + w - 6
+            labels = keys + ([use] if use else [])
+            cw = sum(max(18, self.small.size(l)[0] + 10) + 3 for l in labels)
+            nx = self.chips(cx - cw, ry - 2, keys, 18)
+            if use:
+                self.chips(nx, ry - 2, [use], 18)
+        return top
+
+    def weather_icon(self, kind, x, y):
+        scr = self.screen
+        if kind in ("clear", "hot"):
+            c = (255, 210, 80) if kind == "clear" else (255, 130, 50)
+            for k in range(8):
+                a = k * math.pi / 4
+                pygame.draw.line(scr, c, (x + math.cos(a) * 8, y + math.sin(a) * 8), (x + math.cos(a) * 12, y + math.sin(a) * 12), 2)
+            pygame.draw.circle(scr, c, (x, y), 6)
+        elif kind in ("rain", "smoke"):
+            c = (170, 175, 185) if kind == "rain" else (110, 104, 100)
+            for dx, dy, r in ((-5, 0, 6), (3, -3, 7), (9, 1, 5)):
+                pygame.draw.circle(scr, c, (x + dx, y + dy - 2), r)
+            if kind == "rain":
+                for dx in (-5, 1, 7):
+                    pygame.draw.line(scr, (110, 160, 230), (x + dx, y + 6), (x + dx - 2, y + 12), 2)
+        else:
+            c = (200, 225, 255)
+            for k in range(3):
+                a = k * math.pi / 3
+                pygame.draw.line(scr, c, (x - math.cos(a) * 10, y - math.sin(a) * 10), (x + math.cos(a) * 10, y + math.sin(a) * 10), 2)
+            if kind == "cold":
+                pygame.draw.circle(scr, (120, 170, 255), (x, y), 4)
+
+    def draw_weather_panel(self, x=WIDTH - 262, y=192):
+        e = self.expo
+        if not e:
+            return
+        w = 250
+        lines = []
+        if e["fire"]:
+            lines.append(("Warm by the fire", (255, 190, 110)))
+        elif e["cold"] > 0.05:
+            lines.append(("Cold  -%.1f stamina/s" % (e["cold"] * 3) + ("  (fur %d%%)" % (e["warmth"] * 100) if e["warmth"] else ""),
+                          (170, 200, 255)))
+        if e["heat"] > 0.05:
+            lines.append(("Hot  -%.1f stamina/s" % (e["heat"] * 2.5) + ("  (shade)" if e["shade"] else ""), (255, 170, 100)))
+        if e["smoke"] > 0.05:
+            lines.append(("Smoke  -%.1f stamina/s" % (e["smoke"] * 1.5), (190, 180, 170)))
+        if e["wet"] > 0.1:
+            lines.append(("Wet %d%%" % (e["wet"] * 100) + ("  (sheltered)" if e["shelter"] else ""), (130, 180, 240)))
+        h = 34 + 18 * len(lines)
+        panel = pygame.Surface((w, h), pygame.SRCALPHA)
+        panel.fill((*PANEL, 200))
+        self.screen.blit(panel, (x, y))
+        self.weather_icon(e["weather"], x + 20, y + 17)
+        self.text(WEATHER_LABEL[e["weather"]], (x + 40, y + 6), self.font, WHITE)
+        self.text(self.island.biome_names.get(e["biome"], ""), (x + 40 + self.font.size(WEATHER_LABEL[e["weather"]])[0] + 8, y + 10), self.small, GREY)
+        for k, (t, c) in enumerate(lines):
+            self.text(t, (x + 12, y + 32 + 18 * k), self.small, c)
+
+    def stamina_bar(self, x, y, w):
+        """Stamina fill; the part hunger has taken off the top is shaded."""
+        p = self.player
+        scr = self.screen
+        cap = self.stamina_max()
+        pygame.draw.rect(scr, (15, 12, 9), (x, y, w, 16), border_radius=4)
+        inner = w - 4
+        tired = p.stamina < 30
+        col = (230, 180, 50) if tired else (110, 190, 80)
+        if p.exhausted and int(self.time * 4) % 2:
+            col = (200, 80, 40)
+        pygame.draw.rect(scr, col, (x + 2, y + 2, max(0, inner * p.stamina / 100), 12), border_radius=3)
+        if cap < 100:
+            cx = x + 2 + inner * cap / 100
+            pygame.draw.rect(scr, (60, 48, 30), (cx, y + 2, x + 2 + inner - cx, 12))
+            pygame.draw.line(scr, (214, 140, 50), (cx, y + 1), (cx, y + 14), 2)
+        label = "Stamina %d" % p.stamina
+        if p.running:
+            label += "  running"
+        elif p.exhausted:
+            label += "  exhausted"
+        elif tired:
+            label += "  tired"
+        if cap < 100:
+            label += "  (hungry: max %d)" % cap
+        self.text(label, (x + 6, y - 1), self.small)
+
+    def health_bar(self, x, y, w):
+        """Health fill, plus the wounded part of the bar (lost max health) hatched in dark red."""
+        p = self.player
+        scr = self.screen
+        pygame.draw.rect(scr, (15, 12, 9), (x, y, w, 16), border_radius=4)
+        inner = w - 4
+        pygame.draw.rect(scr, RED, (x + 2, y + 2, max(0, inner * p.health / 100), 12), border_radius=3)
+        if p.wound > 0:
+            wx = x + 2 + inner * p.max_health / 100
+            ww = x + 2 + inner - wx
+            pygame.draw.rect(scr, (72, 18, 16), (wx, y + 2, ww, 12))
+            clip = scr.get_clip()
+            scr.set_clip((wx, y + 2, ww, 12))
+            for k in range(int(wx) - 12, int(wx + ww) + 12, 6):
+                pygame.draw.line(scr, (120, 34, 28), (k, y + 14), (k + 10, y + 2), 2)
+            scr.set_clip(clip)
+            pygame.draw.line(scr, (240, 200, 180), (wx, y + 1), (wx, y + 14), 2)
+            label = "Health %d / %d   wounded" % (p.health, p.max_health)
+        else:
+            label = "Health %d" % p.health
+        self.text(label, (x + 6, y - 1), self.small)
+
+    def draw_hud(self):
+        scr = self.screen
+        locs = self.local_players
+        guide_top = self.draw_guide()
+        for idx, q in enumerate(locs):
+            with self.as_player(q):
+                self.draw_player_hud(idx, len(locs), guide_top)
+
+        # minimap, rotated with the camera; every tribe member is a dot
+        if self.cam.turning:
+            mm = pygame.transform.rotate(self.minimaps[0], -math.degrees(self.cam.angle))
+        else:
+            mm = self.minimaps[self.cam.step]
+        cx, cy = WIDTH - 100, 100
+        clip = pygame.Surface((170, 170), pygame.SRCALPHA)
+        clip.blit(mm, (85 - mm.get_width() / 2, 85 - mm.get_height() / 2))
+        circle = pygame.Surface((170, 170), pygame.SRCALPHA)
+        pygame.draw.circle(circle, (255, 255, 255, 255), (85, 85), 80)
+        clip.blit(circle, (0, 0), special_flags=pygame.BLEND_RGBA_MIN)
+        pygame.draw.circle(scr, PANEL, (cx, cy), 84)
+        scr.blit(clip, (cx - 85, cy - 85))
+        k = 170 / MAP
+        for q in self.players:
+            if q.dead:
+                continue
+            rx, ry = self.cam.rot(q.x - MAP / 2, q.y - MAP / 2)
+            pygame.draw.circle(scr, (255, 255, 255), (cx + rx * k, cy + ry * k), 4)
+            pygame.draw.circle(scr, RED if len(self.players) == 1 else PLAYER_COLORS[q.slot % 4], (cx + rx * k, cy + ry * k), 3)
+        if self.host is not None or self.client is not None:
+            net = self.host or self.client
+            self.text(net.status_line(self), (WIDTH / 2, 10), self.small, GREY, center=True)
+        if locs:
+            with self.as_player(locs[0]):
+                self.draw_boss_bar()
+
+        if self.intro_t > 0 and locs:
+            a = min(1, self.intro_t / 1.5)
+            names = " & ".join(q.name for q in locs)
+            for i, (s, f, c) in enumerate(((names, self.huge, GOLD),
+                                            (("wake%s up on a strange island." % ("" if len(locs) > 1 else "s")) if self.level == 1 else
+                                             ("wash%s up on Island %d. It looks wilder here..." % ("" if len(locs) > 1 else "es", self.level)),
+                                             self.big, WHITE),
+                                            ((QUIRKS[self.quirk][0] + ": " + QUIRKS[self.quirk][1]) if self.quirk else
+                                             "Gather, craft, survive the beasts... and build a Wooden Raft to escape.", self.font, WHITE),
+                                            ("Personality: " + " / ".join("%s the %s (%s)" % (q.name, q.trait, TRAITS[q.trait])
+                                                                          for q in locs if q.trait), self.small, GREY))):
+                img = f.render(s, True, c)
+                img.set_alpha(int(255 * a))
+                sh = f.render(s, True, (0, 0, 0))
+                sh.set_alpha(int(200 * a))
+                r = img.get_rect(center=(WIDTH / 2, HEIGHT * 0.28 + i * 52))
+                scr.blit(sh, r.move(3, 3))
+                scr.blit(img, r)
+
+    def draw_player_hud(self, idx, n, guide_top):
+        """One local player's panels: player 1 on the left, player 2 on the right."""
+        scr = self.screen
+        p = self.player
+        right = idx == 1
+        sx, sy = (WIDTH - 452, 12) if right else (12, 12)
+        panel = pygame.Surface((250, 122), pygame.SRCALPHA)
+        panel.fill((*PANEL, 200))
+        scr.blit(panel, (sx, sy))
+        self.text(p.name.upper(), (sx + 12, sy + 4), self.big, PLAYER_COLORS[p.slot % 4] if n > 1 else GOLD)
+        night = self.is_night()
+        self.text("Island %d  Day %d" % (self.level, self.day()), (sx + 138, sy + 10), self.small,
+                  (170, 190, 255) if night else GOLD)
+        if self.quirk:
+            self.text(QUIRKS[self.quirk][0], (sx + 138, sy + 27), self.small, (230, 170, 120))
+        if p.trait:
+            self.text(p.trait, (sx + 12, sy + 31), self.small, GREY)
+        self.health_bar(sx + 12, sy + 48, 225)
+        self.stamina_bar(sx + 12, sy + 70, 225)
+        starve = self.hunger_damage()
+        self.bar(sx + 12, sy + 92, 110, p.hunger / 100, (214, 140, 50) if not starve else (200, 90, 40),
+                 "Hunger %d" % p.hunger + (" -%d/s" % starve if starve else ""))
+        if starve and int(self.time * 3) % 2:                  # blink the bar's outline while it hurts
+            pygame.draw.rect(scr, RED, (sx + 12, sy + 92, 110, 16), 2, border_radius=4)
+        thirst = getattr(p, "thirst", 100.0)
+        self.bar(sx + 127, sy + 92, 110, thirst / 100, (80, 150, 230) if thirst > 20 else (200, 90, 40),
+                 "Thirst %d" % thirst)
+        if thirst <= 0 and int(self.time * 3) % 2:
+            pygame.draw.rect(scr, RED, (sx + 127, sy + 92, 110, 16), 2, border_radius=4)
+        below = sy + 122
+        if p.torch_time > 0 or p.count("Torch"):
+            lit = self.torch_lit() if self.client is None else getattr(p, "net_torch", False)
+            spare = p.count("Torch")
+            if p.torch_time > 0:
+                label = "Torch %d:%02d%s%s" % (p.torch_time // 60, p.torch_time % 60, "  lit" if lit else "",
+                                                "  +%d spare" % spare if spare else "")
+            else:
+                label = "Torch x%d  - lights at dusk" % spare
+            panel2 = pygame.Surface((250, 26), pygame.SRCALPHA)
+            panel2.fill((*PANEL, 200))
+            scr.blit(panel2, (sx, below))
+            self.bar(sx + 12, below + 5, 225, p.torch_time / TORCH_BURN, (255, 160, 40) if lit else (150, 110, 60), label)
+            below += 28
+        if right:
+            self.draw_weather_panel(sx, below + 6)
+        else:
+            self.draw_weather_panel()
+
+        eq_x = WIDTH - 12 - 322 if right else 12
+        eq_top = self.draw_equipped(eq_x, guide_top - 8)
+
+        # inventory strip (beside the equipped panel; halves of the screen in local co-op)
+        items = [i for i in ITEMS if p.count(i)]
+        strip_top = guide_top - 8
+        if n == 1:
+            left, right_edge = 346, WIDTH - 12
+        elif not right:
+            left, right_edge = 346, WIDTH / 2 - 4
+        else:
+            left, right_edge = WIDTH / 2 + 4, WIDTH - 346
+        if items:
+            size = max(18, min(46, int((right_edge - left - 8) / len(items)) - 4))
+            w = len(items) * (size + 4) + 8
+            x0 = (left + right_edge) / 2 - w / 2
+            strip_top = guide_top - 8 - (size + 12)
+            strip = pygame.Surface((w, size + 12), pygame.SRCALPHA)
+            strip.fill((*PANEL, 200))
+            scr.blit(strip, (x0, strip_top))
+            mx, my = pygame.mouse.get_pos()
+            for k, it in enumerate(items):
+                x = x0 + 6 + k * (size + 4)
+                y = strip_top + 6
+                pygame.draw.rect(scr, (60, 48, 36), (x, y, size, size), border_radius=6)
+                if it == p.equipped:
+                    pygame.draw.rect(scr, GOLD, (x, y, size, size), 2, border_radius=6)
+                elif it == p.food:
+                    pygame.draw.rect(scr, GREEN, (x, y, size, size), 2, border_radius=6)
+                ic = self.sprites.icon(ITEMS[it]["sprite"], size - 8)
+                scr.blit(ic, ic.get_rect(center=(x + size / 2, y + size / 2)))
+                self.text(str(p.count(it)), (x + size - 14, y + size - 18), self.small, WHITE)
+                if x < mx < x + size and y < my < y + size and not self.pad.active and idx == 0:
+                    self.text(it, (x + size / 2, y - 14), self.small, GOLD, center=True)
+
+        # messages
+        mx_ = WIDTH / 2 + 140 if n == 1 else (WIDTH * 0.68 if right else WIDTH * 0.32)
+        y = min(strip_top, eq_top + 40) - 24
+        for text, t, color in reversed(p.messages):
+            self.text(text, (mx_, y), self.font, color, center=True)
+            y -= 24
+        if p.dead and self.state == "play":
+            self.text("%s is down - back in %d" % (p.name, max(0, p.respawn_t) + 1), (mx_, HEIGHT * 0.45), self.big, RED, center=True)
+
+    def draw_craft(self):
+        scr = self.screen
+        p = self.player
+        y0, rh = 34, 36
+        locs = self.local_players
+        if len(locs) > 1:                               # co-op: the menu opens on the crafting player's half
+            w = WIDTH // 2 - 12
+            x0 = 6 if locs.index(p) == 0 else WIDTH - w - 6
+        else:
+            x0 = 280
+            w = WIDTH - 2 * x0
+        h = HEIGHT - y0 - 40                            # fills the screen; long lists scroll
+        panel = pygame.Surface((w, h), pygame.SRCALPHA)
+        panel.fill((*PANEL, 238))
+        scr.blit(panel, (x0, y0))
+        pygame.draw.rect(scr, GOLD, (x0, y0, w, h), 2, border_radius=6)
+        self.text("CRAFTING", (x0 + 16, y0 + 8), self.big, GOLD)
+        ready_all = sum(1 for rc in self.recipes if self.can_craft(rc))
+        self.text("%d ready to craft" % ready_all if ready_all else "Nothing ready yet - gather more",
+                  (x0 + w - 16 - self.font.size("%d ready to craft" % ready_all if ready_all else
+                                                 "Nothing ready yet - gather more")[0], y0 + 16),
+                  self.font, GREEN if ready_all else GREY)
+
+        # category tabs: shrink to the small font if they don't fit, and wrap onto more rows if still too wide
+        self.craft_hit = {"tabs": [], "rows": []}
+        cats = self.craft_categories()
+        ready = [sum(1 for rc in self.craft_list(i) if self.can_craft(rc)) for i in range(len(cats))]
+        labels = [self.CAT_SHORT.get(c, c) for c in cats]
+        room = w - 20
+
+        def widths(font, pad, badge):
+            return [font.size(lb)[0] + pad + (badge if n else 0) for lb, n in zip(labels, ready)]
+        tfont, pad, badge, gap = self.font, 20, 24, 4
+        tws = widths(tfont, pad, badge)
+        if sum(tws) + gap * (len(tws) - 1) > room:
+            tfont, pad, badge, gap = self.small, 14, 20, 3
+            tws = widths(tfont, pad, badge)
+        th = 30 if tfont is self.font else 26
+        tx, ty = x0 + 10, y0 + 48
+        for i, (label, n, tw) in enumerate(zip(labels, ready, tws)):
+            if tx > x0 + 10 and tx + tw > x0 + 10 + room:     # next row
+                tx, ty = x0 + 10, ty + th + 4
+            r = pygame.Rect(tx, ty, tw, th)
+            sel = i == self.craft_tab
+            pygame.draw.rect(scr, (92, 72, 42) if sel else (52, 42, 32), r, border_top_left_radius=7, border_top_right_radius=7)
+            if sel:
+                pygame.draw.line(scr, GOLD, (r.x + 2, r.bottom - 2), (r.right - 3, r.bottom - 2), 3)
+            self.text(label, (r.x + pad // 2, r.centery - tfont.get_height() // 2), tfont, WHITE if sel else GREY, shadow=False)
+            if n:
+                c = (r.right - badge // 2 - 4, r.centery)
+                pygame.draw.circle(scr, (70, 150, 56), c, 10 if tfont is self.font else 9)
+                self.text(str(n), c, self.small, WHITE, center=True, shadow=False)
+            self.craft_hit["tabs"].append((r, i))
+            tx += tw + gap
+        ty += th - 30                                   # rows below are laid out from the last tab row
+        pygame.draw.line(scr, (110, 88, 56), (x0 + 6, ty + 30), (x0 + w - 6, ty + 30), 1)
+
+        # recipe rows: ready ones first, under their own heading; the list scrolls to keep the selection in view
+        sel_rc = self.craft_selected()
+        lst = self.craft_list()
+        groups = [("READY TO CRAFT", [rc for rc in lst if self.can_craft(rc)], GREEN),
+                  ("NEED MORE", [rc for rc in lst if not self.can_craft(rc)], GREY)]
+        entries = []                                   # (kind, payload, y offset within the list)
+        off = 0
+        for title, rcs, col in groups:
+            if rcs:
+                entries.append(("head", (title, col), off))
+                off += 20
+                for rc in rcs:
+                    entries.append(("row", rc, off))
+                    off += rh
+        top = ty + 38 + 18                             # room for the column headings
+        view_h = y0 + h - 34 - top                     # visible list height
+        sel_off = next((o for k, v, o in entries if k == "row" and v is sel_rc), 0)
+        scroll = getattr(self, "craft_scroll", 0)
+        if sel_off - 20 < scroll:
+            scroll = max(0, sel_off - 20)
+        elif sel_off + rh > scroll + view_h:
+            scroll = sel_off + rh - view_h
+        scroll = max(0, min(scroll, max(0, off - view_h)))
+        self.craft_scroll = scroll
+        # column headings
+        hx = x0 + 8
+        self.text("Have", (hx + 222, top - 18), self.small, GREY, shadow=False)
+        self.text("Needs  (you have / needed)", (hx + 272, top - 18), self.small, GREY, shadow=False)
+        clip = scr.get_clip()
+        scr.set_clip(pygame.Rect(x0 + 4, top, w - 8, view_h))
+        for kind, val, o in entries:
+            y = top + o - scroll
+            if y + rh < top or y > top + view_h:
+                continue
+            if kind == "head":
+                title, col = val
+                self.text(title, (x0 + 14, y + 2), self.small, col, shadow=False)
+                continue
+            rc = val
+            ok = self.can_craft(rc)
+            r = pygame.Rect(x0 + 8, y, w - 16, rh - 3)
+            if ok:
+                pygame.draw.rect(scr, (44, 72, 36), r, border_radius=5)
+                pygame.draw.rect(scr, GREEN, (r.x, r.y, 5, r.h), border_top_left_radius=5, border_bottom_left_radius=5)
+            if rc is sel_rc:
+                if not ok:
+                    pygame.draw.rect(scr, (74, 58, 38), r, border_radius=5)
+                pygame.draw.rect(scr, GOLD, r, 2, border_radius=5)
+            ic = self.sprites.icon(ITEMS[rc.result]["sprite"], 30)
+            scr.blit(ic, ic.get_rect(center=(r.x + 28, r.centery)))
+            self.text(rc.result, (r.x + 52, r.y + 6), self.font, GREEN if ok else (205, 195, 178))
+            # how many you already have (or, for buildings, how many stand on the island)
+            place = ITEMS[rc.result].get("place")
+            owned = sum(1 for q in self.props if q.kind == place) if place else p.count(rc.result)
+            label = ("%d built" % owned if place else "x%d" % owned) if owned else "-"
+            self.text(label, (r.x + 222, r.y + 8), self.small, WHITE if owned else (120, 110, 95), shadow=False)
+            x = r.x + 272
+            for n, c in rc.ingredients:
+                have = p.count(n)
+                ic = self.sprites.icon(ITEMS[n]["sprite"], 24)
+                scr.blit(ic, ic.get_rect(center=(x + 12, r.centery)))
+                self.text("%d/%d" % (min(have, c), c), (x + 27, r.y + 8), self.small,
+                          GREEN if have >= c else RED, shadow=False)
+                x += 76
+            for need in rc.needs:                       # tools you must carry (not used up)
+                ok_need = has_need(p.inv, need)
+                self.chip(x, r.y + 7, "any %s" % need, 20)
+                self.text("ok" if ok_need else "need", (x + self.small.size("any %s" % need)[0] + 18, r.y + 8), self.small,
+                          GREEN if ok_need else RED, shadow=False)
+                x += 120
+            if top <= r.centery <= top + view_h:
+                self.craft_hit["rows"].append((r.clip(pygame.Rect(x0, top, w, view_h)), rc))
+        scr.set_clip(clip)
+        if scroll > 0:
+            self.text("more above", (x0 + w - 110, top - 18), self.small, GOLD, shadow=False)
+        if scroll + view_h < off:
+            self.text("more below", (x0 + w - 110, top + view_h + 2), self.small, GOLD, shadow=False)
+        if sel_rc:
+            info = ", ".join("%d %s" % (c, n) for n, c in sel_rc.ingredients)
+            note = (" - " + sel_rc.notes) if sel_rc.notes else ""
+            self.text("%s: %s%s" % (sel_rc.result, info, note), (x0 + w / 2, y0 + h - 16), self.small, GOLD, center=True)
+
+    def draw_end(self):
+        scr = self.screen
+        p = self.player
+        a = min(1.0, self.end_t / 1.2)
+        ov = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+        ov.fill((10, 6, 4, int(170 * a)) if self.state == "dead" else (250, 220, 150, int(110 * a)))
+        scr.blit(ov, (0, 0))
+        days = self.day()
+        if self.state == "dead":
+            title = "%s IS NO MORE" % p.name.upper()
+            sub = "Made it to Island %d, and survived %d day%s there." % (self.level, days, "s" if days > 1 else "")
+            cause = self.death_cause(p)
+            if cause:
+                self.text("Killed by %s." % cause, (WIDTH / 2, HEIGHT * 0.38 - 50), self.big, (240, 170, 120), center=True)
+            col = RED
+        else:
+            title, sub = "%s SAILS AWAY!" % p.name.upper(), "Escaped Island %d on day %d. Next stop: Island %d." % (
+                self.level, days, self.level + 1)
+            col = GOLD
+        self.text(title, (WIDTH / 2, HEIGHT * 0.38), self.huge, col, center=True)
+        self.text(sub, (WIDTH / 2, HEIGHT * 0.38 + 64), self.big, WHITE, center=True)
+        if self.end_t > 1.0:
+            key = "A" if self.pad.active else "R"
+            line = ("Press %s to paddle on to Island %d (it'll be harder)" % (key, self.level + 1) if self.state == "won"
+                    else "Press %s for a new caveman, back on Island 1" % key)
+            if self.client is not None:
+                line = "Waiting for the host..."
+            self.text(line, (WIDTH / 2, HEIGHT * 0.38 + 120), self.font, WHITE, center=True)
+        if self.state == "won":
+            self.draw_voyage(HEIGHT * 0.38 + 160)

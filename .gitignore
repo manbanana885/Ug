@@ -1,0 +1,9 @@
+# Python
+__pycache__/
+*.pyc
+
+# local preferences (fullscreen, music, sfx, player name)
+settings.json
+
+# Blender backups
+*.blend1
