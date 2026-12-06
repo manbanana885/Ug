@@ -53,6 +53,7 @@ RUN_COST = 11.0             # stamina per second while running
 SWING_COST = 6.0            # per attack / harvest swing
 WORK_COST = 6.0             # extra for chopping trees and breaking boulders
 THROW_COST = 8.0
+STARVE_DRAIN = 30.0         # stamina per second lost when hunger has worn you down to 1 health
 STAMINA_HUNGER = 0.08       # hunger lost per point of stamina spent
 REST_REGEN = 14.0           # stamina per second standing still (when well fed)          # seconds of darkness one torch lasts
 ANIMAL_ACTIVE = 75.0        # animals further than this from the player don't think (saves CPU)
@@ -2900,8 +2901,14 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.update_survival_extras(dt, moving)
         starve = self.hunger_damage()
         if starve:
-            p.health -= dt * starve
-            self.blame("starvation")
+            if p.health > 1:                         # hunger alone never kills: it wears you down to 1 health...
+                p.health = max(1.0, p.health - dt * starve)
+                self.blame("starvation")
+            else:                                    # ...and then there's no strength left: stamina drains away
+                p.stamina = max(0.0, p.stamina - STARVE_DRAIN * dt)
+                if p.stamina <= 0 and not p.exhausted:
+                    p.exhausted = True
+                self.note("weak", "%s is too weak from hunger to run or fight. Eat something!" % p.name, RED)
             if int(self.time) % 10 == 0 and int(self.time - dt) % 10 != 0:
                 self.say("%s is %s!" % (p.name, "starving" if starve >= 3 else "very hungry" if starve == 2 else "hungry"), RED)
         self.update_torch(dt)
@@ -3624,7 +3631,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.stamina_bar(sx + 12, sy + 70, 225)
         starve = self.hunger_damage()
         self.bar(sx + 12, sy + 92, 110, p.hunger / 100, (214, 140, 50) if not starve else (200, 90, 40),
-                 "Hunger %d" % p.hunger + (" -%d/s" % starve if starve else ""))
+                 "Hunger %d" % p.hunger + (("  weak!" if p.health <= 1 else " -%d/s" % starve) if starve else ""))
         if starve and int(self.time * 3) % 2:                  # blink the bar's outline while it hurts
             pygame.draw.rect(scr, RED, (sx + 12, sy + 92, 110, 16), 2, border_radius=4)
         thirst = getattr(p, "thirst", 100.0)

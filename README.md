@@ -361,6 +361,9 @@ Raptor hits cost health, and **half of each hit is also a wound** that lowers yo
 
 **Hunger hurts:** at 50% hunger and below you lose 1 health per second, at 25% and below 2 per second,
 and 3 per second when it's empty (the hunger bar shows the current rate). Eat before it gets to half.
+Hunger alone never kills you: it wears you down to 1 health and stops there - but then your stamina drains
+away almost as fast as it comes back, so you can't run and every swing is slow ("weak!" on the hunger bar)
+until you eat. At 1 health, anything else that hurts you will finish you off.
 
 Cook raw meat at a Campfire. Sleeping in a Lean-To at night also heals 30 (up to the max).
 
