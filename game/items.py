@@ -12,6 +12,8 @@ from .config import DATA
 #   throw: damage when thrown   missile: "rock" / "spear" (a Sling / Atlatl boosts that kind)
 #   heavy: full damage against armoured animals    stealth: animals notice you from this fraction of the distance
 #   warmth: fraction of cold kept out (fur)          shade: fraction of heat kept off
+#   power: how much work each swing of a tool does (stone 1, bone 1.5, copper 2, iron 3)
+#   tier: what a pick can mine (iron ore needs tier 3: a Copper Pick or better)   bow_power: arrow damage multiplier
 ITEMS = {
     "Sharp Rock": {"dmg": 7, "reach": 1.1, "held": "caveman_rock", "throw": 10, "missile": "rock"},
     "Flat Rock": {"dmg": 6, "reach": 1.1, "held": "caveman_rock", "throw": 8, "missile": "rock"},
@@ -27,11 +29,11 @@ ITEMS = {
     "Spiked Club": {"dmg": 24, "reach": 1.4, "held": "caveman_club", "heavy": True},
     "Wooden Spear": {"dmg": 18, "reach": 2.1, "held": "caveman_spear", "throw": 22, "missile": "spear"},
     "Sling": {"boosts": "rock"}, "Atlatl": {"boosts": "spear"},
-    "Bone Knife": {"dmg": 12, "reach": 1.1, "held": "caveman_axe", "knife": True},
-    "Stone Knife": {"dmg": 10, "reach": 1.1, "held": "caveman_axe", "knife": True},
-    "Stone Axe": {"dmg": 15, "reach": 1.3, "held": "caveman_axe", "tool": "chop"},
-    "Stone Pick": {"dmg": 11, "reach": 1.3, "held": "caveman_axe", "tool": "mine"},
-    "Stone Hammer": {"dmg": 12, "reach": 1.2, "held": "caveman_axe", "tool": "smash"},   # walls and boulders
+    "Bone Knife": {"dmg": 12, "reach": 1.1, "held": "caveman_knife", "knife": True},
+    "Stone Knife": {"dmg": 10, "reach": 1.1, "held": "caveman_knife", "knife": True},
+    "Stone Axe": {"dmg": 15, "reach": 1.3, "held": "caveman_axe", "tool": "chop", "power": 1, "tier": 1},
+    "Stone Pick": {"dmg": 11, "reach": 1.3, "held": "caveman_axe", "tool": "mine", "power": 1, "tier": 1},
+    "Stone Hammer": {"dmg": 12, "reach": 1.2, "held": "caveman_axe", "tool": "smash", "power": 1, "tier": 1},   # walls and boulders
     "Boomerang": {"dmg": 8, "reach": 1.2, "held": "caveman_boomerang", "throw": 14, "missile": "boomerang"},
     "Torch": {"light": True, "toss": True},            # select it as a consumable and toss it: a flaming throw
     "Hide Wrap": {"armor": 0.25, "warmth": 0.25}, "Hide Armor": {"armor": 0.5, "warmth": 0.5},
@@ -45,8 +47,8 @@ ITEMS = {
     "Tusk Club": {"dmg": 32, "reach": 1.5, "held": "caveman_club", "heavy": True},
     "Bone Spear": {"dmg": 24, "reach": 2.1, "held": "caveman_spear", "throw": 28, "missile": "spear"},
     "Horn Spear": {"dmg": 28, "reach": 2.1, "held": "caveman_spear", "throw": 34, "missile": "spear"},
-    "Tooth Knife": {"dmg": 22, "reach": 1.15, "held": "caveman_axe", "knife": True},
-    "Claw Knife": {"dmg": 15, "reach": 1.1, "held": "caveman_axe", "knife": True},
+    "Tooth Knife": {"dmg": 22, "reach": 1.15, "held": "caveman_knife", "knife": True},
+    "Claw Knife": {"dmg": 15, "reach": 1.1, "held": "caveman_knife", "knife": True},
     "Scale Wrap": {"armor": 0.3, "warmth": 0.1}, "Hide Shirt": {"armor": 0.35, "warmth": 0.45},
     "Scale Armor": {"armor": 0.6, "warmth": 0.2}, "Bone Plate Armor": {"armor": 0.65, "warmth": 0.3},
     "Feather Hat": {"stealth": 0.7},
@@ -66,7 +68,42 @@ ITEMS = {
     "Alpha Trophy": {"trophy": "alpha"},
     "Drying Rack": {"place": "drying_rack"}, "Gate": {"place": "gate"}, "Spike Wall": {"place": "spike_wall"}, "Painting Rock": {"place": "paint_rock"},
     "Big Raft": {"place": "big_raft", "sprite": "wooden_raft"},
+    # bone upgrades: a regular tool or weapon lashed up with bone - stronger, and tools work faster
+    "Bone Axe": {"dmg": 19, "reach": 1.3, "held": "caveman_axe", "tool": "chop", "power": 1.5, "tier": 2},
+    "Bone Pick": {"dmg": 14, "reach": 1.3, "held": "caveman_axe", "tool": "mine", "power": 1.5, "tier": 2},
+    "Bone Hammer": {"dmg": 16, "reach": 1.2, "held": "caveman_axe", "tool": "smash", "power": 1.5, "tier": 2},
+    "Serrated Knife": {"dmg": 16, "reach": 1.1, "held": "caveman_knife", "knife": True},
+    "Studded Club": {"dmg": 19, "reach": 1.4, "held": "caveman_club"},
+    "Bone-Tipped Spear": {"dmg": 22, "reach": 2.1, "held": "caveman_spear", "throw": 26, "missile": "spear"},
+    "Bone Bow": {"dmg": 5, "reach": 1.2, "held": "caveman_bow", "bow": True, "bow_power": 1.35},
+    "Bone Boomerang": {"dmg": 10, "reach": 1.2, "held": "caveman_boomerang", "throw": 21, "missile": "boomerang"},
+    # metal: ore mined from rocks in volcanic regions, worked at a fire
+    "Copper Ore": {}, "Iron Ore": {}, "Hollow Log": {},
+    "Smelter": {"place": "smelter"},       # built onto a campfire: metal is worked here
+    "Copper Knife": {"dmg": 20, "reach": 1.15, "held": "caveman_knife", "knife": True},
+    "Copper Axe": {"dmg": 24, "reach": 1.3, "held": "caveman_axe", "tool": "chop", "power": 2, "tier": 3},
+    "Copper Pick": {"dmg": 18, "reach": 1.3, "held": "caveman_axe", "tool": "mine", "power": 2, "tier": 3},
+    "Copper Hammer": {"dmg": 20, "reach": 1.2, "held": "caveman_axe", "tool": "smash", "power": 2, "tier": 3},
+    "Copper Spear": {"dmg": 30, "reach": 2.2, "held": "caveman_spear", "throw": 34, "missile": "spear"},
+    "Copper Mace": {"dmg": 34, "reach": 1.4, "held": "caveman_club", "heavy": True},
+    "Copper Arrow": {"throw": 24, "missile": "arrow"},
+    "Iron Knife": {"dmg": 26, "reach": 1.2, "held": "caveman_knife", "knife": True},
+    "Iron Axe": {"dmg": 30, "reach": 1.3, "held": "caveman_axe", "tool": "chop", "power": 3, "tier": 4},
+    "Iron Pick": {"dmg": 24, "reach": 1.3, "held": "caveman_axe", "tool": "mine", "power": 3, "tier": 4},
+    "Iron Hammer": {"dmg": 26, "reach": 1.2, "held": "caveman_axe", "tool": "smash", "power": 3, "tier": 4},
+    "Iron Spear": {"dmg": 38, "reach": 2.2, "held": "caveman_spear", "throw": 42, "missile": "spear"},
+    "Iron Mace": {"dmg": 44, "reach": 1.45, "held": "caveman_club", "heavy": True},
+    "Iron Arrow": {"throw": 32, "missile": "arrow"},
 }
+# Tarred varieties: a weapon smeared with tar - same as the original, but whatever it hits gets stuck (slowed).
+# Made from the weapon + Tar (recipes are generated in load_recipes). The Tar Spear is the tarred Wooden Spear.
+TARRABLE = ["Club", "Spiked Club", "Bone Club", "Studded Club", "Claw Club", "Tusk Club", "Copper Mace", "Iron Mace",
+            "Bone Spear", "Horn Spear", "Bone-Tipped Spear", "Copper Spear", "Iron Spear",
+            "Stone Knife", "Bone Knife", "Serrated Knife", "Claw Knife", "Tooth Knife", "Copper Knife", "Iron Knife"]
+for _n in TARRABLE:
+    ITEMS["Tarred " + _n] = dict(ITEMS[_n], sticky=True, tar_of=_n)
+ITEMS["Tar Arrow"] = {"throw": 16, "missile": "arrow", "sticky": True, "tar_of": "Arrow"}
+
 for _n, _p in ITEMS.items():
     _p.setdefault("sprite", _p.get("place") or "item_" + _n.lower().replace(" ", "_").replace("-", "_"))
 
@@ -129,6 +166,11 @@ def load_recipes():
                 print("!! recipes.csv: unknown item(s)", bad, "- skipping", row["result"])
                 continue
             recipes.append(Recipe(row["category"], row["result"], int(row.get("qty") or 1), ing, row.get("notes") or "", needs))
+    have = {r.result for r in recipes}
+    for name in TARRABLE:                                   # one tarred variety per weapon, in their own tab
+        if "Tarred " + name not in have:
+            recipes.append(Recipe("Tar", "Tarred " + name, 1, [(name, 1), ("Tar", 1)],
+                                  "sticky: whatever it hits is slowed for a while"))
     return recipes
 
 

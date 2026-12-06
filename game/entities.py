@@ -33,6 +33,9 @@ PROPS = {
     "totem": (0.35, 1.6, 0.4, ["totem"]),
     "big_raft": (0.0, 2.6, 0.0, ["wooden_raft"]),
     "big_boulder": (1.25, 2.0, 1.6, ["boulder_0", "boulder_1"]),
+    "copper_ore": (0.75, 1.4, 1.0, ["copper_ore"]),
+    "smelter": (0.6, 1.5, 0.8, ["smelter"]),
+    "iron_ore": (0.75, 1.4, 1.0, ["iron_ore"]),
 }
 PROP_SCALE = {"big_raft": 1.45, "big_boulder": 1.7}
 
@@ -80,7 +83,7 @@ class Prop(Entity):
         d = game.cam.sprite_dir(self.facing)
         if self.kind == "berry_bush":
             return game.sprites.get(self.asset, "full" if self.cooldown <= 0 else "empty", d)
-        if self.kind == "campfire":
+        if self.kind in ("campfire", "smelter"):
             return game.sprites.get(self.asset, "idle", d, int(game.time * 8))
         if self.kind == "drying_rack":
             return game.sprites.get(self.asset, "full" if (self.rack or self.state_flag == "full") else "empty", d)

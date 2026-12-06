@@ -58,7 +58,7 @@ SPAWN = {
              ("Dry Grass", 0.008)],
     OASIS: [("palm", 0.09), ("berry_bush", 0.03), ("grass", 0.06), ("bush", 0.02), ("Red Fruit", 0.02), ("Big Leaf", 0.02),
             ("Vine", 0.015)],
-    VOLCANO: [("basalt", 0.05), ("Sharp Rock", 0.03), ("Hard Rock", 0.02)],
+    VOLCANO: [("basalt", 0.05), ("copper_ore", 0.012), ("iron_ore", 0.006), ("Sharp Rock", 0.03), ("Hard Rock", 0.02)],
     LAVA: [],
     TARPIT: [("dead_tree", 0.02), ("bone_pile", 0.015), ("grass", 0.02), ("Small Bone", 0.01), ("Sharp Bone", 0.006)],
     TAR: [],
@@ -132,6 +132,7 @@ class Game(ExtrasMixin):
         self.pad = Pad()
         self.prefs = prefs.load()
         self.music = Music(self.prefs["music"])
+        self.ghost_props, self.ghost_imgs = {}, {}     # see-through building previews
         self.sfx = Sfx(self.music)
         self.sfx.set_enabled(self.prefs["sfx"])
         self.sfx.router = self.route_sound
@@ -202,7 +203,7 @@ class Game(ExtrasMixin):
 
     def look_assets(self, look):
         base = ["caveman", "caveman_club", "caveman_spear", "caveman_rock", "caveman_axe", "caveman_boomerang",
-                "caveman_bow", "caveman_meat"]
+                "caveman_bow", "caveman_meat", "caveman_knife"]
         return [b if look == "classic" else b.replace("caveman", "caveman_" + look, 1) for b in base]
 
     def free_spot_near(self, x, y):
@@ -387,7 +388,7 @@ class Game(ExtrasMixin):
             self.host.new_world(self)
 
     def add_prop(self, p):
-        if p.kind == "campfire":
+        if p.kind in ("campfire", "smelter"):          # a smelter is a fire too
             self.fires.append(p)
         self.props.append(p)
         self.grid.setdefault((int(p.x), int(p.y)), []).append(p)
@@ -687,6 +688,77 @@ class Game(ExtrasMixin):
         if self.has_trophy("alpha"):
             a += 0.2
         return min(0.85, a)
+
+    def salvage(self, item, keep=0.5):
+        """What's left of a broken item: each piece it was made from survives with chance `keep`
+        (a weapon it was upgraded from falls apart into its own pieces in turn)."""
+        rc = next((r for r in self.recipes if r.result == item), None)
+        if rc is None:
+            return []
+        out = []
+        for n, c in rc.ingredients:
+            if "dmg" in ITEMS[n] or "throw" in ITEMS[n]:
+                out += self.salvage(n, keep)
+            else:
+                out += [n] * sum(random.random() < keep for _ in range(c))
+        return out
+
+    def break_on_rock(self, pr):
+        """Hacking at rock with a knife or spear: the blade snaps. Some of what it was made of can be picked up."""
+        p = self.player
+        item = p.equipped
+        if not item or not p.count(item) or not (ITEMS[item].get("knife") or self._base_kind(item) == "spear"):
+            return False
+        self.swing()
+        pr.flash = 0.12
+        p.take(item)
+        bits = self.salvage(item)
+        if not bits:                                       # always something to show for it
+            rc = next((r for r in self.recipes if r.result == item), None)
+            plain = [n for n, _ in rc.ingredients if "dmg" not in ITEMS[n]] if rc else []
+            bits = plain[:1]
+        for n in bits:
+            self.drop(n, pr.x + (p.x - pr.x) * 0.5, pr.y + (p.y - pr.y) * 0.5)
+        self.sfx.play("rock_break", 0.7)
+        self.sfx.play("clatter", 0.8)
+        self.sfx.play("grunt_hurt", 0.5)
+        kinds = sorted(set(bits))
+        self.say("Snap! The %s breaks on the rock.%s" % (item, (" Left: " + ", ".join(
+            "%s%s" % ("%d " % bits.count(k) if bits.count(k) > 1 else "", k) for k in kinds)) if bits else ""), RED)
+        self.note("rock_blades", "Knives and spears break on rock - use a pick or a hammer.", GOLD)
+        if not p.count(item):
+            p.equipped = self.best_of_kind(self.weapon_kind(item))
+        self.slot_flash["weapon"] = 0.5
+        return True
+
+    ORE = {"copper_ore": ("Copper Ore", 4.0, 1), "iron_ore": ("Iron Ore", 5.0, 3)}   # drop, work needed, pick tier needed
+
+    def mine_ore(self, pr):
+        """Ore rocks in volcanic regions: break them with a pick for Copper / Iron Ore (iron needs a Copper Pick+)."""
+        ore, work, tier = self.ORE[pr.kind]
+        self.swing()
+        pr.flash = 0.12
+        self.sfx.play("mine", 0.8)
+        pick = self.held_tool("mine")
+        if not pick:
+            self.bare_hand_hurt(4, "a rock")
+            if not self.tool_hint(("mine",), "mine it"):
+                self.say("Glinting %s in the rock! A pick would dig it out." % ore.lower(), GREY)
+            return
+        if ITEMS[pick].get("tier", 1) < tier:
+            self.say("Clang! The %s barely scratches it - iron ore needs a Copper Pick or better." % pick, RED)
+            self.sfx.play("clatter", 0.6)
+            return
+        pr.hits += ITEMS[pick].get("power", 1)
+        self.spend(WORK_COST)
+        if pr.hits >= work:
+            self.drop(ore, pr.x, pr.y, random.randint(2, 3))
+            self.drop("Sharp Rock" if pr.kind == "copper_ore" else "Hard Rock", pr.x, pr.y)
+            self.remove_prop(pr)
+            self.say("Crack! %s! Work it into tools at a fire." % ore, GOLD)
+            self.sfx.play("rock_break", 0.9)
+        else:
+            self.say("Chink!", GREY)
 
     def held_tool(self, *kinds):
         """The tool in hand if it does one of these jobs (no more switching weapons for you)."""
@@ -1026,6 +1098,9 @@ class Game(ExtrasMixin):
         boosted = self.player.count(m["launcher"]) > 0
         st = dict(m["boosted"]) if boosted else {"range": m["range"], "speed": m["speed"], "cooldown": m["cooldown"], "dmg": 1.0}
         st["dmg"] = info["throw"] * st["dmg"] * self.dmg_mult()
+        bow = self.player.equipped
+        if info["missile"] == "arrow" and bow and ITEMS[bow].get("bow"):
+            st["dmg"] *= ITEMS[bow].get("bow_power", 1.0)          # a Bone Bow drives arrows harder
         st["boosted"] = boosted
         st["launcher"] = m["launcher"]
         return st
@@ -1099,6 +1174,9 @@ class Game(ExtrasMixin):
         food = p.food if p.food and p.count(p.food) else None
         if food == "Torch" or (food is None and p.food == "Torch" and p.torch_time > 0):
             self.throw_torch()
+            return
+        if food is None and self.build_recipe(p.food):
+            self.say("Build it with %s - the see-through %s shows where." % ("X" if self.pad.active else "F", p.food), GREY)
             return
         if food is None:
             self.say("Nothing to toss. Pick a food with 3 / 4 (D-pad left / right).", GREY)
@@ -1355,7 +1433,7 @@ class Game(ExtrasMixin):
 
     PROP_HEIGHT = {"tree": 3.5, "palm": 4.5, "boulder": 2.2, "stump": 0.6, "campfire": 0.7, "basalt": 2.2, "dead_tree": 3.0,
                    "mammoth_skull": 1.4, "ribcage": 1.2, "wall": 1.9, "spike_wall": 1.3,
-                   "gate": 1.6, "big_boulder": 2.0, "totem": 2.3, "paint_rock": 1.8}   # how high a missile can hit them
+                   "gate": 1.6, "big_boulder": 2.0, "copper_ore": 1.4, "iron_ore": 1.4, "totem": 2.3, "paint_rock": 1.8}   # how high a missile can hit them
 
     def update_projectiles(self, dt):
         isl = self.island
@@ -1477,7 +1555,7 @@ class Game(ExtrasMixin):
                 self.bare_hand_hurt(3, "a tree")
                 self.tool_hint(("chop",), "chop it")
             if axe:
-                pr.hits += 1
+                pr.hits += ITEMS[axe].get("power", 1)
                 self.spend(WORK_COST)
                 self.sfx.play("chop", 0.9)
                 if pr.hits >= 3:
@@ -1525,6 +1603,8 @@ class Game(ExtrasMixin):
             self.drop("Dry Grass", pr.x, pr.y, random.randint(1, 2))
             self.sfx.play("rustle", 0.6)
             self.remove_prop(pr)
+        elif kind in ("boulder", "basalt") and self.break_on_rock(pr):
+            pass
         elif kind in ("boulder", "basalt"):
             self.swing()
             pr.flash = 0.12
@@ -1534,7 +1614,7 @@ class Game(ExtrasMixin):
                 self.bare_hand_hurt(4, "a rock")
                 self.tool_hint(("mine", "smash"), "break it")
             if pick:
-                pr.hits += 1
+                pr.hits += ITEMS[pick].get("power", 1)
                 self.spend(WORK_COST)
                 if pr.hits >= 3:
                     for item, n in (("Sharp Rock", 2), ("Hard Rock", 2), ("Flat Rock", 1)):
@@ -1547,11 +1627,14 @@ class Game(ExtrasMixin):
                 self.say("A chip flakes off.", GREY)
             elif not self.tool_hint(("mine", "smash"), "break it"):
                 self.say("A Stone Pick or Hammer would break it.", GREY)
+        elif kind in ("copper_ore", "iron_ore"):
+            if not self.break_on_rock(pr):
+                self.mine_ore(pr)
         elif kind in ("wall", "spike_wall"):
             self.swing()
             tool = self.held_tool("chop", "smash")
             if tool:
-                self.damage_wall(pr, 30 if ITEMS[tool]["tool"] == "smash" else 21)
+                self.damage_wall(pr, (30 if ITEMS[tool]["tool"] == "smash" else 21) * ITEMS[tool].get("power", 1) ** 0.5)
                 self.spend(WORK_COST)
             else:
                 pr.flash = 0.12
@@ -1585,13 +1668,15 @@ class Game(ExtrasMixin):
                 self.swing()
                 self.drop("Short Stick", pr.x, pr.y, 2)
                 self.remove_prop(pr)
-        elif kind == "campfire":
+        elif kind in ("campfire", "smelter"):
             n = p.count("Raw Meat")
             if n:
                 p.take("Raw Meat", n)
                 p.add("Cooked Meat", n)
                 self.say("Cooked %d meat. Smells good!" % n, GOLD)
                 self.sfx.play("sizzle", 0.8)
+            elif kind == "smelter":
+                self.say("The smelter roars. Copper and iron tools are made here (Metalwork, C).", GREY)
             else:
                 self.say("The fire crackles. Raw meat cooks here.", GREY)
         elif kind in ("lean_to", "grass_hut"):
@@ -2078,7 +2163,7 @@ class Game(ExtrasMixin):
             self.say("%s is back! (your things are where you fell)" % p.name, GOLD)
 
     WEAPON_KINDS = ("club", "spear", "knife", "axe", "pick", "hammer", "bow", "boomerang", "bola", "rock")
-    AMMO = ("Arrow", "Fire Arrow")                           # each kind you carry is its own bow entry
+    AMMO = ("Iron Arrow", "Copper Arrow", "Arrow", "Tar Arrow", "Fire Arrow")                           # each kind you carry is its own bow entry
 
     @staticmethod
     def weapon_kind(item):
@@ -2186,8 +2271,31 @@ class Game(ExtrasMixin):
             return p.ammo
         return next((a for a in self.AMMO if p.count(a)), None)
 
-    def consumables(self):
-        return [i for i in ITEMS if ("food" in ITEMS[i] or "drink" in ITEMS[i] or "toss" in ITEMS[i]) and self.player.count(i)]
+    def consumables(self, buildings=True):
+        """What the CONSUMABLE slot cycles through: food, drinks, torches - and anything you could build right now."""
+        opts = [i for i in ITEMS if ("food" in ITEMS[i] or "drink" in ITEMS[i] or "toss" in ITEMS[i]) and self.player.count(i)]
+        if buildings:
+            for rc in self.recipes:
+                if ITEMS[rc.result].get("place") and rc.result not in opts and self.can_craft(rc):
+                    opts.append(rc.result)
+        return opts
+
+    def build_recipe(self, item):
+        """The recipe to build this placeable item, if the current player can afford it right now."""
+        if not item or not ITEMS.get(item, {}).get("place"):
+            return None
+        rc = next((r for r in self.recipes if r.result == item), None)
+        return rc if rc is not None and self.can_craft(rc) else None
+
+    def food_ok(self, item):
+        """Is this a usable CONSUMABLE selection: something carried, or a building you can afford?"""
+        return bool(item) and (self.player.count(item) > 0 or self.build_recipe(item) is not None)
+
+    def next_food(self):
+        """After using up the selection: move on to the next real consumable (never straight onto a building,
+        so mashing 'eat' can't put up a wall by accident)."""
+        opts = self.consumables(buildings=False)
+        return opts[0] if opts else None
 
     def cycle_weapon(self, d=1):
         p = self.player
@@ -2219,14 +2327,21 @@ class Game(ExtrasMixin):
 
     def use_consumable(self):
         p = self.player
-        if p.food is None or not p.count(p.food):
-            opts = self.consumables()
-            p.food = opts[0] if opts else None
+        if not self.food_ok(p.food):
+            p.food = self.next_food()
         food = p.food
         if not food:
             self.say("Nothing to eat!", RED)
             return
         info = ITEMS[food]
+        if info.get("place"):                   # a building: put it up where the see-through preview stands
+            rc = self.build_recipe(food)
+            if rc is not None:
+                self.craft(rc)
+            if not self.food_ok(food):
+                p.food = self.next_food()
+            self.slot_flash["food"] = 0.3
+            return
         if "toss" in info:
             self.say("Toss it (G / right-stick click) to throw it burning: scares beasts off, sets dry grass alight.", GREY)
             return
@@ -2240,8 +2355,7 @@ class Game(ExtrasMixin):
             self.sfx.play("splash", 0.4)
             self.say("Glug glug. Ahh.", (120, 180, 255))
             if p.food is None:
-                opts = self.consumables()
-                p.food = opts[0] if opts else None
+                p.food = self.next_food()
             self.slot_flash["food"] = 0.3
             return
         glut = 1.5 if self.trait() == "Glutton" else 1.0
@@ -2266,8 +2380,7 @@ class Game(ExtrasMixin):
             self.say("Ate %s. Nom." % food)
             self.sfx.play("grunt_eat", 0.55, chance=0.5)
         if p.food is None:                      # ate the last one: move on to the next kind
-            opts = self.consumables()
-            p.food = opts[0] if opts else None
+            p.food = self.next_food()
         self.slot_flash["food"] = 0.3
 
     # ------------------------------------------------------------------ crafting menu
@@ -2306,7 +2419,20 @@ class Game(ExtrasMixin):
 
     def can_craft(self, rc):
         return (all(self.player.count(n) >= c for n, c in rc.ingredients) and
-                all(has_need(self.player.inv, need) for need in rc.needs))
+                all(self.need_met(need) for need in rc.needs))
+
+    def need_met(self, need):
+        """A recipe's '@' requirement: a tool kind you carry (e.g. any knife), or 'fire': standing by a fire."""
+        p = self.player
+        if need == "fire":
+            return self.nearest_fire(p.x, p.y, FIRE_WARMTH) is not None
+        if need == "smelter":                          # a smelter is built on a fire, so this covers both
+            return any(q.kind == "smelter" and math.hypot(q.x - p.x, q.y - p.y) < 4.0 for q in self.fires)
+        return has_need(self.player.inv, need)
+
+    @staticmethod
+    def need_label(need):
+        return {"fire": "near a fire", "smelter": "at a smelter"}.get(need, "any %s" % need)
 
     def craft(self, rc):
         p = self.player
@@ -2321,10 +2447,12 @@ class Game(ExtrasMixin):
         for n, c in rc.ingredients:
             p.take(n, c)
         if place:
+            if place == "smelter":                      # the chimney goes up over the campfire
+                f = self.campfire_for_smelter()
+                if f is not None:
+                    self.remove_prop(f)
             pr = self.add_prop(Prop(place, *spot))
-            # most things open toward the builder; a wall faces out, its braces on the builder's side
-            turn = 0.0 if place in ("wall", "spike_wall") else math.pi
-            pr.facing = round((p.facing + turn) / (math.pi / 4)) * math.pi / 4
+            pr.facing = self.place_facing(place)
             p.crafting = False
             self.say("%s built %s!" % (p.name, rc.result), GOLD)
             self.sfx.play("craft", 0.8)
@@ -2341,21 +2469,87 @@ class Game(ExtrasMixin):
             p.equipped = rc.result
             self.slot_flash["weapon"] = 0.6
 
-    def place_spot(self, kind):
+    def place_facing(self, kind):
+        """Most things open toward the builder; walls face out, their braces / back stakes on the builder's side."""
+        turn = 0.0 if kind in ("wall", "spike_wall") else math.pi
+        return round((self.player.facing + turn) / (math.pi / 4)) * math.pi / 4
+
+    def place_xy(self):
         p = self.player
-        x, y = p.x + math.cos(p.facing) * 1.8, p.y + math.sin(p.facing) * 1.8
+        return p.x + math.cos(p.facing) * 1.8, p.y + math.sin(p.facing) * 1.8
+
+    def campfire_for_smelter(self):
+        """The campfire a smelter would be built onto: the one in front of you (or right beside you)."""
+        p = self.player
+        x, y = self.place_xy()
+        cands = [f for f in self.fires if f.kind == "campfire" and
+                 (math.hypot(f.x - x, f.y - y) < 2.2 or math.hypot(f.x - p.x, f.y - p.y) < 2.6)]
+        return min(cands, key=lambda f: math.hypot(f.x - x, f.y - y)) if cands else None
+
+    def place_spot(self, kind, quiet=False):
+        x, y = self.place_xy()
         isl = self.island
+        if kind == "smelter":
+            f = self.campfire_for_smelter()
+            if f is None:
+                if not quiet:
+                    self.say("A smelter is built onto a campfire - stand by one.", RED)
+                return None
+            return f.x, f.y
         if kind in ("wooden_raft", "big_raft"):
             near_water = any(isl.height(x + math.cos(a) * 2.5, y + math.sin(a) * 2.5) < -0.3
                              for a in [k * math.pi / 6 for k in range(12)])
             if not near_water or isl.height(x, y) > 1.0:
-                self.say("The raft must be built at the water's edge.", RED)
+                if not quiet:
+                    self.say("The raft must be built at the water's edge.", RED)
                 return None
             return x, y
         if isl.height(x, y) < 0.05 or self.blocked(x, y, 0.8):
-            self.say("No room here. Face an open spot.", RED)
+            if not quiet:
+                self.say("No room here. Face an open spot.", RED)
             return None
         return x, y
+
+    def draw_build_ghosts(self):
+        """A see-through preview of the building selected in the CONSUMABLE slot, where it would go
+        (tinted red where it can't)."""
+        cam = self.cam
+        for q in self.local_players:
+            if q.dead or q.crafting:
+                continue
+            with self.as_player(q):
+                if not self.build_recipe(q.food) or q.count(q.food):
+                    continue
+                kind = ITEMS[q.food]["place"]
+                spot = self.place_spot(kind, quiet=True)
+                x, y = spot or self.place_xy()
+                gp = self.ghost_props.get(kind)
+                if gp is None:
+                    gp = self.ghost_props[kind] = Prop(kind, x, y, variant=0)
+                gp.x, gp.y, gp.facing = x, y, self.place_facing(kind)
+                fr = gp.frame(self)
+                sx, sy = cam.to_screen(x, y, self.island.ground(x, y))
+                key = (id(fr.img), spot is not None)
+                img = self.ghost_imgs.get(key)
+                if img is None:
+                    if len(self.ghost_imgs) > 64:
+                        self.ghost_imgs.clear()
+                    img = fr.img.copy()
+                    if spot is None:
+                        img.fill((255, 90, 80, 255), special_flags=pygame.BLEND_RGBA_MULT)
+                    else:
+                        img.fill((40, 60, 40, 0), special_flags=pygame.BLEND_RGBA_ADD)
+                    img.set_alpha(150)
+                    self.ghost_imgs[key] = img
+                z = fr.zoom
+                if z != 1.0:
+                    img = pygame.transform.scale(img, (int(img.get_width() * z), int(img.get_height() * z)))
+                scr = self.screen
+                scr.blit(img, (sx - fr.ax * z, sy - fr.ay * z))
+                pulse = 0.5 + 0.5 * math.sin(self.time * 5)
+                col = (120, 230, 110) if spot is not None else (240, 90, 80)
+                rw = int(cam.ppu * 1.4)
+                pygame.draw.ellipse(scr, col, (sx - rw / 2, sy - rw / 4, rw, rw / 2), 2 if pulse > 0.5 else 1)
 
     # ------------------------------------------------------------------ music
     DAY_TRACKS = ("day", "day_beach", "day_march")
@@ -2693,6 +2887,7 @@ class Game(ExtrasMixin):
                 if not q.dead:
                     nx, ny = cam.to_screen(q.x, q.y, self.island.ground(q.x, q.y) + 2.2)
                     self.text(q.name, (nx, ny), self.small, PLAYER_COLORS[q.slot % 4], center=True)
+        self.draw_build_ghosts()
         self.draw_fires()
         self.draw_meteors()
         for s in self.spits:                                       # venom globs
@@ -2828,6 +3023,10 @@ class Game(ExtrasMixin):
                 k = 2.5 if self.quirk == "volcano" else 1.0
                 self.puffs.append([v[0] + random.uniform(-k, k), v[1] + random.uniform(-k, k),
                                    self.island.ground(v[0], v[1]) + 1, 0.8 * k ** 0.5, 0.0])
+        for f in self.fires:                               # smelter chimneys smoke
+            if f.kind == "smelter" and abs(f.x - p.x) < 40 and abs(f.y - p.y) < 40 and random.random() < 0.3:
+                self.puffs.append([f.x + random.uniform(-0.1, 0.1), f.y + random.uniform(-0.1, 0.1),
+                                   self.island.ground(f.x, f.y) + 2.4, 0.3, 3.0])
         if self.quirk == "volcano":
             lava = self.lava_near(p.x, p.y, 34)
             if lava and random.random() < 0.8:
@@ -2893,7 +3092,7 @@ class Game(ExtrasMixin):
         mask.fill(base)
         ppu = self.cam.ppu
         for _, sx, sy, e in vis:
-            if isinstance(e, Prop) and e.kind == "campfire":
+            if isinstance(e, Prop) and e.kind in ("campfire", "smelter"):
                 l = self.light(int(7 * ppu))
                 mask.blit(l, (sx - l.get_width() / 2, sy - l.get_height() / 2 - 10))
         p0 = self.player
@@ -3018,6 +3217,8 @@ class Game(ExtrasMixin):
             detail += "  -  %s" % {"chop": "chops trees", "mine": "breaks boulders",
                                   "smash": "breaks walls & boulders"}.get(ITEMS[weapon]["tool"], "")
         wname = weapon or "Bare fists"
+        if weapon and ITEMS[weapon].get("sticky"):
+            detail += "  -  sticky"
         if weapon == "Meat Bait":
             meat = self.bait_meat()
             n = sum(p.count(m) for m in self.BAIT_ORDER)
@@ -3025,7 +3226,7 @@ class Game(ExtrasMixin):
         if weapon and ITEMS[weapon].get("bow"):
             ammo = self.ammo()
             if ammo:
-                wname = "Bow - %ss" % ammo
+                wname = "%s - %ss" % (weapon, ammo)
                 st = self.throw_stats(ammo)
                 detail = "Shoots %d dmg  x%d%s" % (st["dmg"], p.count(ammo), "  sets fires" if ITEMS[ammo].get("fire") else "")
             else:
@@ -3034,10 +3235,15 @@ class Game(ExtrasMixin):
             st = self.throw_stats(weapon)
             detail += "  throw %d%s  x%d" % (st["dmg"], " (%s)" % st["launcher"].lower() if st["boosted"] else "",
                                              p.count(weapon))
-        food = p.food if p.food and p.count(p.food) else None
+        food = p.food if self.food_ok(p.food) else None
         if food:
             info = ITEMS[food]
-            if "drink" in info:
+            if info.get("place") and not p.count(food):
+                rc = self.build_recipe(food)
+                fdetail = "build it - uses " + ", ".join("%d %s" % (c, n) for n, c in rc.ingredients)
+                while self.small.size(fdetail)[0] > w - row - 14 and "," in fdetail:
+                    fdetail = fdetail[:fdetail.rindex(",")] + "..."
+            elif "drink" in info:
                 fdetail = "x%d   +%d thirst" % (p.count(food), info["drink"])
             elif "toss" in info:
                 fdetail = "x%d   toss it burning (G)" % p.count(food)
@@ -3196,6 +3402,15 @@ class Game(ExtrasMixin):
         pygame.draw.circle(scr, PANEL, (cx, cy), 84)
         scr.blit(clip, (cx - 85, cy - 85))
         k = 170 / MAP
+        flick = 0.5 + 0.5 * math.sin(self.time * 7)
+        for f in self.fires:                                       # campfires: little flames
+            rx, ry = self.cam.rot(f.x - MAP / 2, f.y - MAP / 2)
+            if rx * rx + ry * ry > (78 / k) ** 2:
+                continue
+            fx, fy = cx + rx * k, cy + ry * k
+            pygame.draw.polygon(scr, (40, 20, 10), [(fx - 5, fy + 4), (fx + 5, fy + 4), (fx, fy - 8)])
+            pygame.draw.polygon(scr, (255, 110 + int(70 * flick), 30), [(fx - 4, fy + 3), (fx + 4, fy + 3), (fx, fy - 7)])
+            pygame.draw.polygon(scr, (255, 230, 120), [(fx - 2, fy + 3), (fx + 2, fy + 3), (fx, fy - 2)])
         for q in self.players:
             if q.dead:
                 continue
@@ -3441,12 +3656,13 @@ class Game(ExtrasMixin):
                 self.text("%d/%d" % (min(have, c), c), (x + 27, r.y + 8), self.small,
                           GREEN if have >= c else RED, shadow=False)
                 x += 76
-            for need in rc.needs:                       # tools you must carry (not used up)
-                ok_need = has_need(p.inv, need)
-                self.chip(x, r.y + 7, "any %s" % need, 20)
-                self.text("ok" if ok_need else "need", (x + self.small.size("any %s" % need)[0] + 18, r.y + 8), self.small,
+            for need in rc.needs:                       # tools you must carry (not used up) / a fire nearby
+                ok_need = self.need_met(need)
+                lab = self.need_label(need)
+                self.chip(x, r.y + 7, lab, 20)
+                self.text("ok" if ok_need else "need", (x + self.small.size(lab)[0] + 18, r.y + 8), self.small,
                           GREEN if ok_need else RED, shadow=False)
-                x += 120
+                x += self.small.size(lab)[0] + 56
             if top <= r.centery <= top + view_h:
                 self.craft_hit["rows"].append((r.clip(pygame.Rect(x0, top, w, view_h)), rc))
         scr.set_clip(clip)

@@ -41,7 +41,7 @@ Weapons,Bow,1,Bendy Stick:2;Vine:1,hold it to shoot arrows (throw button) - long
 Weapons,Arrow,3,Short Stick:2;Sharp Rock:1,shot from a Bow; often found again where they land
 Weapons,Fire Arrow,2,Arrow:2;Tree Resin:1;Dry Grass:1,shot first from a Bow: sets the target area alight
 Weapons,Bola,1,Hard Rock:3;Vine:3,throw it: tangles legs - even fast runners stop
-Weapons,Tar Spear,1,Wooden Spear:1;Tar:2,sticky: whatever it hits is slowed (scoop tar at the tar pits)
+Tar,Tar Spear,1,Wooden Spear:1;Tar:1,sticky: whatever it hits is slowed (scoop tar at the tar pits)
 Tools,Water Skin,1,Small Hide:1;Vine:1,fill it at fresh water (lake or oasis); drink it later
 Fire & Cooking,Drying Rack,1,Long Stick:4;Vine:3;Hard Rock:3,placed; hang raw meat - smoked meat never spoils
 Shelter & Storage,Gate,1,Big Log:2;Strong Stick:2;Vine:3,placed; a wall that cavemen (and tame wolves) can walk through
@@ -50,3 +50,29 @@ Trophies,Claw Necklace,1,Big Claw:2;Vine:1,carry it: hit 20% harder
 Trophies,Tusk Charm,1,Tusk:1;Vine:1,carry it: get your breath back faster and run longer
 Other,Painting Rock,1,Flat Rock:3;Red Berry:4;Small Bone:1,placed; paint the beasts you've killed - each kind makes the tribe hit harder
 Other,Big Raft,1,Big Log:8;Vine:12;Big Hide:2,placed on a beach; choose your next island and arrive rested
+Weapons,Studded Club,1,Club:1;Small Bone:3;Vine:1,upgrade: a Club studded with bone
+Weapons,Bone-Tipped Spear,1,Wooden Spear:1;Sharp Bone:1;Vine:1,upgrade: a Wooden Spear with a bone point - throwable
+Weapons,Serrated Knife,1,Stone Knife:1;Sharp Bone:2;Vine:1,upgrade: a Stone Knife edged with bone teeth
+Weapons,Bone Bow,1,Bow:1;Big Bone:1;Vine:2,upgrade: bone-backed - arrows hit 35% harder
+Weapons,Bone Boomerang,1,Boomerang:1;Big Bone:1,upgrade: heavier - hits much harder
+Tools,Bone Axe,1,Stone Axe:1;Big Bone:1;Vine:1,upgrade: bone haft - chops faster
+Tools,Bone Pick,1,Stone Pick:1;Big Bone:1;Vine:1,upgrade: bone haft - mines faster
+Tools,Bone Hammer,1,Stone Hammer:1;Big Bone:1;Vine:1,upgrade: bone haft - smashes faster
+Metalwork,Hollow Log,1,Big Log:1;@knife,hollow out a Big Log with any knife (not used up)
+Metalwork,Smelter,1,Hollow Log:1;Hard Rock:6;Flat Rock:4,built onto a campfire: a rock chimney - copper and iron are worked here
+Metalwork,Copper Knife,1,Copper Ore:1;Short Stick:1;Vine:1;@smelter,work it at a smelter - mine Copper Ore from rocks in volcanic regions
+Metalwork,Copper Axe,1,Copper Ore:2;Strong Stick:1;Vine:1;@smelter,chops twice as fast; work it at a smelter
+Metalwork,Copper Pick,1,Copper Ore:2;Strong Stick:1;Vine:1;@smelter,mines twice as fast - and can break Iron Ore; work it at a smelter
+Metalwork,Copper Hammer,1,Copper Ore:2;Short Stick:1;Vine:1;@smelter,smashes twice as fast; work it at a smelter
+Metalwork,Copper Spear,1,Copper Ore:1;Long Stick:1;Vine:1;@smelter,throwable; work it at a smelter
+Metalwork,Copper Mace,1,Copper Ore:3;Strong Stick:1;Vine:1;@smelter,heavy: cracks armour; work it at a smelter
+Metalwork,Copper Arrow,4,Copper Ore:1;Short Stick:4;@smelter,shot from a Bow; work it at a smelter
+Metalwork,Iron Knife,1,Iron Ore:1;Short Stick:1;Vine:1;@smelter,work it at a smelter - Iron Ore needs a Copper Pick to mine
+Metalwork,Iron Axe,1,Iron Ore:2;Strong Stick:1;Vine:1;@smelter,chops three times as fast; work it at a smelter
+Metalwork,Iron Pick,1,Iron Ore:2;Strong Stick:1;Vine:1;@smelter,mines three times as fast; work it at a smelter
+Metalwork,Iron Hammer,1,Iron Ore:2;Short Stick:1;Vine:1;@smelter,smashes three times as fast; work it at a smelter
+Metalwork,Iron Spear,1,Iron Ore:2;Long Stick:1;Vine:1;@smelter,the best spear - throwable; work it at a smelter
+Metalwork,Iron Mace,1,Iron Ore:3;Strong Stick:1;Vine:1;@smelter,the hardest-hitting weapon - heavy; work it at a smelter
+Metalwork,Iron Arrow,4,Iron Ore:1;Short Stick:4;@smelter,shot from a Bow - the best arrows; work it at a smelter
+Tar,Tar,1,Tree Resin:2;@fire,boil tree resin down over a fire (or scoop it up at the tar pits)
+Tar,Tar Arrow,2,Arrow:2;Tar:1,shot from a Bow: whatever it hits is stuck and slowed

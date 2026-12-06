@@ -115,6 +115,47 @@ can't run again until it recovers. Hunger shrinks the stamina bar (the shaded en
   more, the harder they hit). It's much more fragile than a wall (24 vs 60) and every jab wears it down; it
   breaks back into a Pointy Stick. Walking into it yourself hurts a little (standing next to it doesn't).
 
+## Bone upgrades
+Lash bone onto a regular tool or weapon to upgrade it (the old one is used up):
+
+| Upgrade | From | Better how |
+|---|---|---|
+| Bone Axe / Bone Pick / Bone Hammer | Stone tool + Big Bone + Vine | harder hitting; each swing does 1.5x the work |
+| Studded Club | Club + 3 Small Bones + Vine | 19 damage (Club 14) |
+| Bone-Tipped Spear | Wooden Spear + Sharp Bone + Vine | 22 damage, throws for 26 |
+| Serrated Knife | Stone Knife + 2 Sharp Bones + Vine | 16 damage |
+| Bone Bow | Bow + Big Bone + 2 Vines | arrows hit 35% harder |
+| Bone Boomerang | Boomerang + Big Bone | throws for 21 (14) |
+
+## Tar
+* **Tar** is scooped up at the tar pits, or boiled down from 2 Tree Resin by a fire (the **Tar** crafting tab).
+* **Tarred weapons** (Tar tab): every club and mace, spear and knife has a tarred variety, made from the weapon
+  + 1 Tar. Same damage, but whatever it hits is stuck and slowed for 5 seconds (thrown tarred spears: 6 s).
+  The Tar Spear is the tarred Wooden Spear, and **Tar Arrows** (2 Arrows + Tar, makes 2) do the same from a Bow.
+* The weapon cycle shows your best plain *and* best tarred weapon of each kind, so you can switch between them.
+
+## Knives and spears
+* Knives have their own **stab** animation: the blade is drawn back by the hip, then thrust straight out in a lunge.
+* **Knives and spears break on rock.** Hacking at a boulder, basalt or an ore rock with one snaps it. About half of
+  what it was made from drops (an upgraded weapon falls apart into its base weapon's pieces too), and you switch
+  to your next-best one of that kind. Use a pick or a hammer on rock.
+
+## Copper and iron
+* **Ore rocks** (rocks with glinting copper or rusty iron lumps) are found in volcanic regions: the ash slopes
+  of islands with a volcano, and all over Volcano Isle. Islands without a volcano have none.
+* **Copper Ore:** any pick breaks it (4 units of work). **Iron Ore** is too hard for stone or bone: it needs a
+  **Copper Pick** or better (5 units). Each break drops 2-3 ore.
+* **Smelter:** metal is worked at a smelter, a rock chimney stack with a hollow-log flue, **built onto a
+  campfire**. Make a **Hollow Log** (a Big Log hollowed out with any knife), then build the Smelter (Hollow Log,
+  6 Hard Rocks, 4 Flat Rocks) facing or standing by a campfire: the chimney goes up over the fire. A smelter is
+  still a fire: it cooks meat, keeps you warm, lights the night, keeps beasts off and smokes from the top.
+* **Metalwork** (its own crafting tab): Copper and Iron Knife, Axe, Pick, Hammer, Spear, Mace and Arrows (x4).
+  Every metal recipe must be **crafted at a smelter** (within 4 m; the recipe shows "at a smelter").
+* Better tools work faster: each swing does stone 1, bone 1.5, copper 2, iron 3 units of work (a tree takes 3,
+  so an iron axe fells one in a single swing), and hammers knock walls down faster too. Iron gear is the
+  strongest in the game (Iron Mace 44, Iron Spear 38 / thrown 42, Iron Arrow 32).
+* **Campfires show on the minimap** as little flickering flames.
+
 ## Survival extras
 * **Thirst:** a second bar beside Hunger. It drains faster in the heat and kills slowly at zero. Press Space
   at a **spring** (little stone pools scattered over every island, one near where you land), a lake or an oasis
@@ -275,6 +316,12 @@ Plug in any time (wired or Bluetooth; anything SDL recognises as a game controll
 
 The bottom bar shows the controls for whatever you used last (controller, or keyboard and mouse), and the
 WEAPON / CONSUMABLE panel in the bottom-left shows what's selected and which buttons change it.
+
+**Building from the CONSUMABLE slot:** anything you have the materials to build (Wall, Spike Wall, Gate, Campfire,
+rafts...) shows up in the consumable list next to your food. Select it and a see-through copy appears where it
+will go, 1.8 m in front of you, facing the way it will be built (red if there's no room). Press F / X to build it.
+When you run out of a food, the slot moves to your next food, never onto a building, so mashing 'eat' won't
+put up a wall by accident.
 The controller rumbles when you're hit.
 
 ## How the 3D works

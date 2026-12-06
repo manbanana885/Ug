@@ -2947,5 +2947,842 @@
    123.15290039756343
   ],
   "density": 1
+ },
+ "copper_ore": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   176,
+   144
+  ],
+  "anchor": [
+   88.0,
+   85.57645019878171
+  ],
+  "density": 1
+ },
+ "iron_ore": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   176,
+   144
+  ],
+  "anchor": [
+   88.0,
+   85.57645019878171
+  ],
+  "density": 1
+ },
+ "item_copper_ore": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_iron_ore": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_axe": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_pick": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_hammer": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_serrated_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_studded_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_tipped_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_bow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_bone_boomerang": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_copper_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_copper_axe": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_copper_pick": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_copper_hammer": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_copper_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_copper_mace": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_copper_arrow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_iron_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_iron_axe": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_iron_pick": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_iron_hammer": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_iron_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_iron_mace": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_iron_arrow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "caveman_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_redbeard_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_elder_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_cavewoman_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_brute_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   176,
+   192
+  ],
+  "anchor": [
+   88.0,
+   126.54701294725885
+  ],
+  "density": 1
+ },
+ "caveman_youngster_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1,
+   "walk": 4,
+   "attack": 3
+  },
+  "size": [
+   160,
+   176
+  ],
+  "anchor": [
+   80.0,
+   118.54701294725885
+  ],
+  "density": 1
+ },
+ "smelter": {
+  "dirs": 8,
+  "anims": {
+   "idle": 3
+  },
+  "size": [
+   176,
+   288
+  ],
+  "anchor": [
+   88.0,
+   181.33523804664972
+  ],
+  "density": 1
+ },
+ "item_hollow_log": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tar_arrow": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_spiked_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_bone_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_studded_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_claw_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_tusk_club": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_copper_mace": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_iron_mace": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_bone_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_horn_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_bone_tipped_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_copper_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_iron_spear": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_stone_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_bone_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_serrated_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_claw_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_tooth_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_copper_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
+ },
+ "item_tarred_iron_knife": {
+  "dirs": 8,
+  "anims": {
+   "idle": 1
+  },
+  "size": [
+   128,
+   128
+  ],
+  "anchor": [
+   64.0,
+   69.43058007951268
+  ],
+  "density": 2
  }
 }

@@ -525,7 +525,9 @@ def build_caveman(prop=None, look="classic"):
         hold = empty("hold", (0, 0, -0.54), arms["R"], (0, HOLD_Y, 0))
         before = set(COLL.objects)
         {"club": prop_club, "spear": prop_spear, "axe": prop_axe, "rock": prop_rock, "boomerang": prop_boomerang,
-         "bow": prop_bow, "meat": prop_meat}[prop](hold)
+         "bow": prop_bow, "meat": prop_meat, "knife": prop_knife}[prop](hold)
+        if prop == "knife":
+            hold.scale = (1.4, 1.4, 1.4)          # a bit bigger than life, so the blade reads at game scale
         held = [o for o in COLL.objects if o not in before]
 
     def pose(anim, t):
@@ -570,6 +572,18 @@ def build_caveman(prop=None, look="classic"):
             legs["R"].rotation_euler.y = 0.2
         else:
             arms["R"].rotation_euler.y = rest_r
+        if prop == "knife":
+            k = min(2, int(t * 3 + 0.01))
+            if anim == "attack":
+                # a stab, not a swing: pull the blade back by the hip, lunge and thrust it straight out, recover
+                arms["R"].rotation_euler = (0, [0.45, -1.5, -1.05][k], [0.0, 0.12, 0.05][k])
+                arms["L"].rotation_euler = (0, [-0.5, 0.35, 0.1][k], 0)          # off hand swings back for balance
+                body.rotation_euler = (0, [-0.08, 0.22, 0.12][k], [0.35, -0.28, -0.1][k])
+                legs["L"].rotation_euler = (0, [-0.15, -0.55, -0.35][k], 0)
+                legs["R"].rotation_euler = (0, [0.1, 0.4, 0.25][k], 0)
+                body.location.z = [0.0, -0.05, -0.02][k]
+            # blade always points forward, level (a touch up when held back)
+            hold.rotation_euler = (0, -arms["R"].rotation_euler.y - (0.25 if anim == "attack" and k == 0 else 0.05), 0)
         if prop == "bow":
             k = min(2, int(t * 3 + 0.01))
             shooting = anim in ("throw", "attack")          # a bow is never swung: both are a shot
@@ -1014,6 +1028,7 @@ ASSETS = {
     "caveman_spear": (lambda: build_caveman("spear"), THROW_ANIMS, (192, 192), 0.9),
     "caveman_rock": (lambda: build_caveman("rock"), THROW_ANIMS, (160, 176), 0.9),
     "caveman_axe": (lambda: build_caveman("axe"), CHAR_ANIMS, (160, 176), 0.9),
+    "caveman_knife": (lambda: build_caveman("knife"), CHAR_ANIMS, (160, 176), 0.9),
     "caveman_boomerang": (lambda: build_caveman("boomerang"), THROW_ANIMS, (160, 176), 0.9),
     "caveman_bow": (lambda: build_caveman("bow"), THROW_ANIMS, (176, 192), 0.9),
     "caveman_meat": (lambda: build_caveman("meat"), THROW_ANIMS, (160, 176), 0.9),
@@ -1041,7 +1056,7 @@ for _look in LOOKS:
     for _prop, _anims, _r in (("club", CHAR_ANIMS, (160, 176)), ("spear", THROW_ANIMS, (192, 192)),
                               ("rock", THROW_ANIMS, (160, 176)), ("axe", CHAR_ANIMS, (160, 176)),
                               ("boomerang", THROW_ANIMS, (160, 176)), ("bow", THROW_ANIMS, (176, 192)),
-                              ("meat", THROW_ANIMS, (160, 176))):
+                              ("meat", THROW_ANIMS, (160, 176)), ("knife", CHAR_ANIMS, (160, 176))):
         ASSETS["caveman_%s_%s" % (_look, _prop)] = ((lambda l=_look, pr=_prop: build_caveman(pr, l)), _anims,
                                                      (int(_r[0] * _res) // 8 * 8, int(_r[1] * _res) // 8 * 8), 0.9)
 for _it in ITEMS:
@@ -1114,4 +1129,5 @@ exec(open(os.path.join(HERE, "animals.py"), encoding="utf-8").read())
 exec(open(os.path.join(HERE, "items2.py"), encoding="utf-8").read())
 exec(open(os.path.join(HERE, "biomes.py"), encoding="utf-8").read())
 exec(open(os.path.join(HERE, "extras.py"), encoding="utf-8").read())
+exec(open(os.path.join(HERE, "metals.py"), encoding="utf-8").read())
 main()
