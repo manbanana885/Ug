@@ -450,7 +450,7 @@ class Island:
     def draw(self, screen, cam, budget=6):
         """Draw visible terrain chunks, far to near. Renders at most `budget` new chunks."""
         opx, opy = cam.origin_px()
-        offx, offy = WIDTH / 2 - opx, HEIGHT / 2 - opy
+        offx, offy = cam.w / 2 - opx, cam.h / 2 - opy
         c, s, ppu = cam.c, cam.s, cam.ppu
         vis = []
         # only chunks near the camera can be on screen (the view is ~35 m across, plus tall hills)
@@ -466,7 +466,7 @@ class Island:
                 sx1 = max(rxs) * ppu + offx
                 sy0 = min(rys) * ppu * SIN_E - zhi * ppu * COS_E + offy
                 sy1 = max(rys) * ppu * SIN_E - zlo * ppu * COS_E + offy
-                if sx1 < 0 or sx0 > WIDTH or sy1 < 0 or sy0 > HEIGHT:
+                if sx1 < 0 or sx0 > cam.w or sy1 < 0 or sy0 > cam.h:
                     continue
                 vis.append(((x0 + CHUNK / 2) * s + (y0 + CHUNK / 2) * c, cx, cy))
         vis.sort()
@@ -499,11 +499,11 @@ class Island:
         fx, fy, fz = cam.fx, cam.fy, cam.fz
         # world-space box that can appear on screen (screen corners unprojected at lowest/highest ground)
         xs, ys = [], []
-        for sx in (0, WIDTH):
-            for sy in (0, HEIGHT):
+        for sx in (0, cam.w):
+            for sy in (0, cam.h):
                 for z in (0.0, self.zmax):
-                    rx = (sx - WIDTH / 2) / ppu
-                    ry = (sy - HEIGHT / 2 + (z - fz) * ppu * COS_E) / (ppu * SIN_E)
+                    rx = (sx - cam.w / 2) / ppu
+                    ry = (sy - cam.h / 2 + (z - fz) * ppu * COS_E) / (ppu * SIN_E)
                     wx, wy = cam.unrot(rx, ry)
                     xs.append(wx + fx)
                     ys.append(wy + fy)
@@ -513,13 +513,13 @@ class Island:
             return
         X, Y = np.meshgrid(np.arange(i0, i1 + 1) - fx, np.arange(j0, j1 + 1) - fy, indexing="ij")
         Z = self.zdraw[i0:i1 + 1, j0:j1 + 1]
-        SX = WIDTH / 2 + (X * c - Y * s) * ppu
-        SY = HEIGHT / 2 + (X * s + Y * c) * ppu * SIN_E - (Z - fz) * ppu * COS_E
+        SX = cam.w / 2 + (X * c - Y * s) * ppu
+        SY = cam.h / 2 + (X * s + Y * c) * ppu * SIN_E - (Z - fz) * ppu * COS_E
         ca, cb = self._shade(Z, i0, i1, j0, j1, c, s)
         corners_x = np.stack([SX[:-1, :-1], SX[1:, :-1], SX[:-1, 1:], SX[1:, 1:]])
         corners_y = np.stack([SY[:-1, :-1], SY[1:, :-1], SY[:-1, 1:], SY[1:, 1:]])
-        vis = ((corners_x.max(0) > 0) & (corners_x.min(0) < WIDTH) &
-               (corners_y.max(0) > 0) & (corners_y.min(0) < HEIGHT) & ~self.deep[i0:i1, j0:j1])
+        vis = ((corners_x.max(0) > 0) & (corners_x.min(0) < cam.w) &
+               (corners_y.max(0) > 0) & (corners_y.min(0) < cam.h) & ~self.deep[i0:i1, j0:j1])
         ti, tj = np.nonzero(vis)
         order = np.argsort((ti + i0) * s + (tj + j0) * c, kind="stable")
         ti, tj = ti[order].tolist(), tj[order].tolist()

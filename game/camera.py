@@ -19,8 +19,9 @@ TURN_TIME = 0.45          # seconds for one 45 degree turn
 
 
 class Camera:
-    def __init__(self, ppu):
+    def __init__(self, ppu, w=WIDTH, h=HEIGHT):
         self.ppu = ppu
+        self.w, self.h = w, h         # the size of the surface the world is drawn on (smaller at a lower render scale)
         self.step = 0                 # the 45 degree step we're resting on / turning toward
         self.angle = 0.0              # current yaw in radians (unwrapped, eases toward target)
         self.target = 0.0
@@ -81,8 +82,8 @@ class Camera:
 
     def to_screen(self, x, y, z):
         rx, ry = self.rot(x - self.fx, y - self.fy)
-        return (WIDTH / 2 + rx * self.ppu,
-                HEIGHT / 2 + ry * self.ppu * SIN_E - (z - self.fz) * self.ppu * COS_E)
+        return (self.w / 2 + rx * self.ppu,
+                self.h / 2 + ry * self.ppu * SIN_E - (z - self.fz) * self.ppu * COS_E)
 
     def depth(self, x, y):
         return x * self.s + y * self.c

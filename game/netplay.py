@@ -18,7 +18,7 @@ SNAP_DT = 1 / 20            # snapshots per second to each guest
 PROPS_DT = 0.3              # props (trees, rocks, fires...) change rarely: resent this often
 VIEW = 34.0                 # metres around a guest that they're told about
 MAX_FAILS = 5               # wrong game names from one address in a minute before it's locked out for a minute
-ALLOWED = {"action": 0, "use": 0, "throw": 0, "toss": 0, "weapon": 1, "food": 1, "craft": 1}   # command -> number of args
+ALLOWED = {"action": 0, "use": 0, "throw": 0, "toss": 0, "drop": 0, "weapon": 1, "food": 1, "craft": 1}   # command -> number of args
 
 
 def r2(v):

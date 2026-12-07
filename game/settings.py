@@ -4,7 +4,24 @@ import os
 from .config import ROOT
 
 PATH = os.path.join(ROOT, "settings.json")
-DEFAULTS = {"fullscreen": True, "music": True, "sfx": True}
+
+
+def is_pi():
+    """Running on a Raspberry Pi? (Then the performance settings start on the Low preset.)"""
+    try:
+        with open("/proc/device-tree/model") as fh:
+            return "raspberry pi" in fh.read().lower()
+    except OSError:
+        return False
+
+
+# Performance presets (see perf_ui.py): fps cap, how often far-off animals think, effects, world render scale
+PRESETS = {
+    "high": {"fps": 60, "far_ai": "full", "effects": "full", "render_scale": 1.0},
+    "low": {"fps": 30, "far_ai": "throttled", "effects": "light", "render_scale": 0.75},
+}
+DEFAULTS = {"fullscreen": True, "music": True, "sfx": True, "show_fps": False,
+            **PRESETS["low" if is_pi() else "high"]}
 
 
 def load():

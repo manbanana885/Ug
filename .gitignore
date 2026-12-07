@@ -8,3 +8,6 @@ settings.json
 # Blender backups
 *.blend1
 .ug_version
+
+# built packages (tools/make_pi_dist.py)
+dist/

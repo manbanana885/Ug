@@ -1,6 +1,12 @@
 """Ug - entry point.  Run:  python -m game.main"""
+import os
 import sys
-import pygame
+
+# Read controller buttons by position, not by the letter printed on them: the bottom face button is "A" on every
+# pad, so a Nintendo pad's top X button is the same button as an Xbox pad's top Y (see controls.py).
+os.environ.setdefault("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0")
+
+import pygame  # noqa: E402  (after the SDL hint above)
 
 from .config import WIDTH, HEIGHT, FPS, TITLE
 
@@ -10,7 +16,8 @@ def run_game(screen, game):
     from .menus import waiting_screen
     clock = pygame.time.Clock()
     while True:
-        dt = min(clock.tick(FPS) / 1000.0, 0.05)
+        dt = min(clock.tick(game.prefs.get("fps", FPS)) / 1000.0, 0.05)
+        game.fps_now = clock.get_fps()
         c = game.client
         if c is not None and c.state != "playing":                 # joining: wait for the host's island
             for ev in pygame.event.get():
@@ -29,6 +36,17 @@ def run_game(screen, game):
         for ev in pygame.event.get():
             if ev.type == pygame.QUIT:      # closing the window still quits straight away
                 game.quit = True
+            elif game.perf_ui is not None:         # the Performance screen, likewise
+                game.pad.translate(ev, game)
+                game.perf_ui.handle(ev)
+                if game.perf_ui.done:
+                    game.perf_ui = None
+                    game.apply_perf()                # (a new render scale reloads the sprites)
+            elif game.controls_ui is not None:     # the controls editor wants the raw keys and buttons
+                game.pad.translate(ev, game)         # (still notices controllers coming and going)
+                game.controls_ui.handle(ev)
+                if game.controls_ui.done:
+                    game.controls_ui = None
             else:
                 pad_keys = game.pad.translate(ev, game)   # controller buttons -> (player slot, matching key)
                 game.handle(ev)              # keyboard / mouse belong to player 1
@@ -37,8 +55,9 @@ def run_game(screen, game):
                         game.join_local(k)   # a spare controller pressed START: another player drops in
                     else:
                         game.handle(k, slot)
-        for slot, k in game.pad.update(dt, game):  # left stick scrolling menus
-            game.handle(k, slot)
+        if game.controls_ui is None and game.perf_ui is None:
+            for slot, k in game.pad.update(dt, game):  # left stick scrolling menus
+                game.handle(k, slot)
         if game.quit or game.to_title:
             if game.host is not None:
                 game.host.close()
@@ -66,7 +85,7 @@ def main():
     pygame.display.set_caption(TITLE)
     from .sprites import SpriteBank
     from .game import Game
-    from .menus import title_screen, join_screen, update_screen
+    from .menus import title_screen, join_screen, update_screen, controls_screen, perf_screen
     from .netplay import NetHost, NetClient
     try:
         from pygame._sdl2 import controller
@@ -82,6 +101,12 @@ def main():
             break
         if choice == "update":
             update_screen(screen, sprites)
+            continue
+        if choice == "controls":
+            controls_screen(screen, sprites)
+            continue
+        if choice == "performance":
+            perf_screen(screen, sprites)
             continue
         if choice == "join":
             picked = join_screen(screen, sprites)

@@ -1352,13 +1352,13 @@ class FeaturesMixin:
         I = sel[:, 0][:, None] + np.array([0, 1, 1, 0])
         J = sel[:, 1][:, None] + np.array([0, 0, 1, 1])
         dx, dy = I - cam.fx, J - cam.fy
-        SX = WIDTH / 2 + (dx * c - dy * s_) * ppu
-        SY = HEIGHT / 2 + (dx * s_ + dy * c) * ppu * SIN_E - zoff
+        SX = self.cam.w / 2 + (dx * c - dy * s_) * ppu
+        SY = self.cam.h / 2 + (dx * s_ + dy * c) * ppu * SIN_E - zoff
         poly = pygame.draw.polygon
         scr = self.screen
         cols = ((96, 170, 178), (90, 164, 174))               # muddy floodwater, faintly rippled
         for k, (xs, ys) in enumerate(zip(SX.tolist(), SY.tolist())):
-            if -40 < xs[0] < WIDTH + 40 and -40 < ys[0] < HEIGHT + 40:
+            if -40 < xs[0] < self.cam.w + 40 and -40 < ys[0] < self.cam.h + 40:
                 poly(scr, cols[k & 1], list(zip(xs, ys)))
 
     def draw_bolts(self):
@@ -1366,9 +1366,9 @@ class FeaturesMixin:
         for b in self.bolts:
             sx, sy = cam.to_screen(b["x"], b["y"], self.island.ground(b["x"], b["y"]))
             rng = random.Random(b["seed"])
-            pts = [(sx + rng.uniform(-60, 60), sy - HEIGHT)]
+            pts = [(sx + rng.uniform(-60, 60), sy - self.cam.h)]
             for k in range(1, 9):
-                fy = sy - HEIGHT * (1 - k / 8)
+                fy = sy - self.cam.h * (1 - k / 8)
                 pts.append((sx + rng.uniform(-28, 28) * (1 - k / 9), fy))
             pts[-1] = (sx, sy)
             a = max(0.0, min(1.0, b["t"] / 0.35))
@@ -1376,7 +1376,7 @@ class FeaturesMixin:
             pygame.draw.lines(scr, (255, 255, 240), False, pts, 3)
             pygame.draw.circle(scr, (255, 250, 220), (sx, sy), int(14 * a) + 2)
         if self.flash_t > 0:
-            ov = pygame.Surface((WIDTH, HEIGHT))
+            ov = pygame.Surface((self.cam.w, self.cam.h))
             ov.fill((255, 255, 255))
             ov.set_alpha(int(150 * min(1.0, self.flash_t / 0.3)))
             scr.blit(ov, (0, 0))

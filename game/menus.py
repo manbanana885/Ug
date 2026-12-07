@@ -128,7 +128,7 @@ class SpinningIsland:
         key = (kind, d)
         img = self.tree_imgs.get(key)
         if img is None:
-            fr = self.sprites.get(kind, "idle", d)
+            fr = self.sprites.get(kind, "idle", d, 0, 1 / self.sprites.view_scale)   # (full size, whatever the game uses)
             k = self.ppu / 48.0 * 1.6                                            # trees a touch oversized: readable
             w, h = max(2, int(fr.img.get_width() * k)), max(2, int(fr.img.get_height() * k))
             img = (pygame.transform.smoothscale(fr.img, (w, h)), fr.ax * k, fr.ay * k)
@@ -207,7 +207,7 @@ def backdrop(scr, sprites, fonts, t):
     text(scr, "caveman island", (WIDTH / 2, 190), fonts.big, WHITE, center=True)
     for i, look in enumerate(LOOKS):
         asset = "caveman" if look == "classic" else "caveman_" + look
-        fr = sprites.get(asset, "walk", 2, int(t * 8 + i))
+        fr = sprites.get(asset, "walk", 2, int(t * 8 + i), 1 / sprites.view_scale)
         img = pygame.transform.scale(fr.img, (fr.img.get_width() * 2, fr.img.get_height() * 2))
         x = WIDTH / 2 + (i - 2.5) * 150
         y = HEIGHT - 40 - abs(math.sin(t * 4 + i)) * 6
@@ -231,6 +231,7 @@ def menu_list(scr, fonts, items, sel, y0):
 
 
 _title_music = None
+Y0 = 232            # top of the title screen's buttons
 
 
 def title_music(toggle=False):
@@ -253,17 +254,18 @@ def title_music(toggle=False):
 
 
 def title_screen(screen, sprites, message=None):
-    """Returns 'play', 'host', 'join', 'update' or 'quit'."""
+    """Returns 'play', 'host', 'join', 'controls', 'performance', 'update' or 'quit'."""
     fonts = Fonts()
     clock = pygame.time.Clock()
     open_controllers()
     items = [("play", "Play"), ("host", "Host net game"), ("join", "Join net game"),
-             ("update", "Update game"), ("quit", "Quit")]
+             ("controls", "Controls"), ("performance", "Performance"), ("update", "Update game"), ("quit", "Quit")]
     sel = 0
     t = 0.0
+    fps = prefs.load().get("fps", FPS)          # (Performance setting: the spinning island is a lot to draw)
     sprites.set_snow(False)                       # (a Winter Wonderland game may have left the trees snowy)
     while True:
-        t += clock.tick(FPS) / 1000.0
+        t += clock.tick(fps) / 1000.0
         title_music()
         rects = []
         for ev in pygame.event.get():
@@ -280,18 +282,60 @@ def title_screen(screen, sprites, message=None):
             elif k == "ok":
                 return items[sel][0]
             elif ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN):
-                for i, r in enumerate(menu_list(screen, fonts, [l for _, l in items], sel, 260)):
+                for i, r in enumerate(menu_list(screen, fonts, [l for _, l in items], sel, Y0)):
                     if r.collidepoint(ev.pos):
                         sel = i
                         if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
                             return items[i][0]
         backdrop(screen, sprites, fonts, t)
-        menu_list(screen, fonts, [l for _, l in items], sel, 260)
+        menu_list(screen, fonts, [l for _, l in items], sel, Y0)
         text(screen, "In a game, more players can join any time: press START on another controller",
-             (WIDTH / 2, 260 + len(items) * 58 + 4), fonts.small, GREY, center=True)
+             (WIDTH / 2, Y0 + len(items) * 58 + 4), fonts.small, GREY, center=True)
         if message:
-            text(screen, message, (WIDTH / 2, 260 + len(items) * 58 + 34), fonts.font, RED, center=True)
+            text(screen, message, (WIDTH / 2, Y0 + len(items) * 58 + 34), fonts.font, RED, center=True)
         text(screen, "Arrows / D-pad choose    Enter / A select    F11 fullscreen    M music", (WIDTH / 2, HEIGHT - 12), fonts.small, GREY, center=True)
+        pygame.display.flip()
+
+
+def controls_screen(screen, sprites):
+    """The controls editor over the title backdrop. Returns on Back."""
+    from .controls_ui import ControlsEditor
+    fonts = Fonts()
+    clock = pygame.time.Clock()
+    open_controllers()
+    p = prefs.load()
+    ed = ControlsEditor(p, "pad" if _PADS else "keys")
+    t = 0.0
+    while not ed.done:
+        dt = clock.tick(FPS) / 1000.0
+        t += dt
+        title_music()
+        for ev in pygame.event.get():
+            if common_events(ev):
+                continue
+            ed.handle(ev)
+        backdrop(screen, sprites, fonts, t)
+        ed.draw(screen, dt)
+        pygame.display.flip()
+
+
+def perf_screen(screen, sprites):
+    """The Performance settings over the title backdrop. Returns on Back."""
+    from .perf_ui import PerfScreen
+    fonts = Fonts()
+    clock = pygame.time.Clock()
+    ps = PerfScreen(prefs.load())
+    t = 0.0
+    while not ps.done:
+        dt = clock.tick(FPS) / 1000.0
+        t += dt
+        title_music()
+        for ev in pygame.event.get():
+            if common_events(ev):
+                continue
+            ps.handle(ev)
+        backdrop(screen, sprites, fonts, t)
+        ps.draw(screen, dt)
         pygame.display.flip()
 
 

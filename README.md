@@ -23,6 +23,16 @@ Island sizes vary: each one rolls a size from about 70% to 100% of the map, and 
 
 `run_game.bat` (or `python -m game.main`). Needs Python with `pygame-ce` and `numpy`.
 
+**Raspberry Pi 4 / Linux:** build the package on your PC with `python tools/make_pi_dist.py` (it lands in
+`dist/`), copy it over, then: `tar xzf Ug-pi-*.tar.gz && cd Ug && ./install_pi.sh` once (installs the libraries,
+a private Python environment, and a Games menu entry), and `./run_game.sh` to play. On a Pi the game starts on
+the **Low** performance preset.
+
+**Controls and performance:** both are on the title screen and in the pause menu. **Controls** rebinds every
+action, with separate Keyboard & Mouse and Gamepad pages. **Performance** sets the frame rate (60 / 30), how
+often far-away animals think, light or full effects, the world's render resolution (100 / 75 / 50%) and an FPS
+counter, with High and Low (Pi) presets.
+
 **Updating:** choose **Update game** on the title screen. It asks GitHub whether there's a newer version and,
 if you say so, installs it and restarts the game. If your game folder is a git clone it uses git (and won't
 touch files you've changed: commit or stash them first). Otherwise it downloads the newest zip and unpacks it

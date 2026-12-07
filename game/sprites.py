@@ -79,6 +79,21 @@ class SpriteBank:
         self.queue = []           # (asset, anim, d, f, scale) frames waiting to be loaded in the background
         self.queued = set()
         self.used = {}            # asset -> last time (ms) it was drawn, for freeing animals nobody sees
+        self.view_scale = 1.0     # the world's render scale (Performance > Render resolution): every frame is
+                                  # loaded this much smaller, to match the smaller world surface
+
+    def set_view_scale(self, k):
+        """Change the render scale: drops every cached frame (the caller reloads them behind a loading screen)."""
+        if k == self.view_scale:
+            return False
+        self.view_scale = k
+        self.cache.clear()
+        self.queue.clear()
+        self.queued.clear()
+        return True
+
+    def _key(self, asset, anim, d, f, scale):
+        return asset, anim, d, f, round(scale * self.view_scale, 4)
 
     def set_snow(self, on):
         """Switch snow-covered scenery on or off (drops the cached frames that change)."""
@@ -110,10 +125,10 @@ class SpriteBank:
         return meta["anims"].get(anim, 1)
 
     def get(self, asset, anim="idle", d=0, f=0, scale=1.0):
-        key = (asset, anim, d, f, scale)
+        key = self._key(asset, anim, d, f, scale)
         fr = self.cache.get(key)
         if fr is None:
-            fr = self._load(asset, anim, d, f, scale)
+            fr = self._load(*key)
             self.cache[key] = fr
         self.used[asset] = pygame.time.get_ticks()
         return fr
@@ -134,9 +149,9 @@ class SpriteBank:
         """Load a few queued frames per game frame, so nothing ever stalls."""
         for _ in range(min(budget, len(self.queue))):
             asset, anim, d, f, scale = self.queue.pop(0)
-            key = (asset, anim, d, f, scale)
+            key = self._key(asset, anim, d, f, scale)
             if key not in self.cache:
-                self.cache[key] = self._load(asset, anim, d, f, scale)
+                self.cache[key] = self._load(*key)
 
     def evict(self, older_than_ms=90000):
         """Free animal sprites that haven't been drawn for a while."""

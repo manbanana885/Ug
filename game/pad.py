@@ -1,19 +1,22 @@
 """Xbox (and any SDL-recognised) controller support.
 
-Uses SDL's GameController API, so buttons are named by the Xbox layout regardless of driver.
-Button presses are turned into the same key events the keyboard sends, so every menu and action
-works on both without duplicate logic. The left stick is read every frame for analog movement.
+Uses SDL's GameController API, with buttons read by position (see main.py), so "Y" below means the top face
+button whatever it's labelled. In play, a press becomes a controls.ACTION event for whatever the player bound
+it to (controls.py; defaults below); in menus and crafting, buttons stand in for fixed keyboard keys so every
+menu works on both. The left stick is read every frame for analog movement.
 
     Left stick   move (running is automatic)   A / RT   act, attack, confirm
-    LB / RB      turn camera             B        back (close crafting / menu)
-    Right stick  flick left/right turns  X        use the selected consumable
-    B / LT       throw what's in your hand (a Banana throws a peel, a Torch flies burning)
+    LB / RB      turn camera             B / LT   throw what's in your hand
+    Right stick  flick left/right turns  Y        drop what's in your hand
+    X            use the selected consumable     View     crafting
     D-pad        up/down: weapon (menus: move), left/right: consumable
-    Y / View     crafting                Start    menu (quit?)
+    Start        menu (quit?)
 
 `active` says which device the player is using right now, so the HUD can show the right guide.
 """
 import pygame
+
+from . import controls
 
 try:
     from pygame._sdl2 import controller as sdl_controller
@@ -89,7 +92,16 @@ class Pad:
 
     @staticmethod
     def key(k):
-        return pygame.event.Event(pygame.KEYDOWN, key=k, mod=0, unicode="", scancode=0)
+        # pad=True: a stand-in key from a controller, not to be looked up in the keyboard's bindings
+        return pygame.event.Event(pygame.KEYDOWN, key=k, mod=0, unicode="", scancode=0, pad=True)
+
+    @staticmethod
+    def playing(game, pl):
+        """Is this player in normal play (not a menu, crafting or the end screen)? Then presses are actions."""
+        return game.menu is None and game.state == "play" and not (pl and pl.crafting)
+
+    def bound(self, binding, game):
+        return [controls.action_event(a) for a in controls.actions_for(game.prefs, "pad", binding)]
 
     # --- events ---------------------------------------------------------------------------
     def translate(self, ev, game):
@@ -127,67 +139,62 @@ class Pad:
             if slot == 0:
                 self.active = True
             pl = game.player_for_slot(slot)
-            return [(slot, self.key(k)) for k in self.button(ev.button, game, pl)]
+            return [(slot, e) for e in self.button(ev.button, game, pl)]
         if ev.type == pygame.CONTROLLERAXISMOTION and slot is not None:
             v = ev.value / AXIS_MAX
             st = self.trig.setdefault(slot, {"lt": False, "rt": False, "rs": 0})
             pl = game.player_for_slot(slot)
-            if ev.axis == pygame.CONTROLLER_AXIS_TRIGGERLEFT:          # LT throws too
-                if v > 0.5 and not st["lt"]:
-                    st["lt"] = True
-                    if game.menu is None and game.state == "play" and not (pl and pl.crafting):
-                        return [(slot, self.key(pygame.K_r))]
+            play = self.playing(game, pl)
+            for name, axis in (("lt", pygame.CONTROLLER_AXIS_TRIGGERLEFT), ("rt", pygame.CONTROLLER_AXIS_TRIGGERRIGHT)):
+                if ev.axis != axis:
+                    continue
+                if v > 0.5 and not st[name]:
+                    st[name] = True
+                    if play:
+                        return [(slot, e) for e in self.bound("t:" + name, game)]
+                    if name == "rt":                                      # in menus RT confirms, like A
+                        return [(slot, e) for e in self.button(pygame.CONTROLLER_BUTTON_A, game, pl)]
                 if v < 0.3:
-                    st["lt"] = False
-            elif ev.axis == pygame.CONTROLLER_AXIS_TRIGGERRIGHT:
-                if v > 0.5 and not st["rt"]:
-                    st["rt"] = True
-                    return [(slot, self.key(k)) for k in self.button(pygame.CONTROLLER_BUTTON_A, game, pl)]
-                if v < 0.3:
-                    st["rt"] = False
-            elif ev.axis == pygame.CONTROLLER_AXIS_RIGHTX:
+                    st[name] = False
+            if ev.axis == pygame.CONTROLLER_AXIS_RIGHTX:
                 flick = 1 if v > 0.7 else -1 if v < -0.7 else 0 if abs(v) < 0.4 else st["rs"]
                 if flick != st["rs"]:
                     st["rs"] = flick
-                    if flick and game.menu is None:
-                        return [(slot, self.key(pygame.K_q if flick < 0 else pygame.K_e))]
+                    if flick and play:
+                        return [(slot, e) for e in self.bound("s:right" if flick > 0 else "s:left", game)]
+                    if flick and game.menu is None and pl is not None and pl.crafting:
+                        return [(slot, self.key(pygame.K_q if flick < 0 else pygame.K_e))]   # crafting category
         return []
 
     def button(self, b, game, pl=None):
-        """Keyboard keys a controller button stands for, given what's on screen (for player pl)."""
+        """The events a controller button stands for, given what's on screen (for player pl): fixed keys in menus,
+        crafting and the end screen, the player's bound actions in play."""
+        keys = []
         if game.menu is not None:                       # Esc menu
-            return {pygame.CONTROLLER_BUTTON_A: [pygame.K_RETURN],
+            keys = {pygame.CONTROLLER_BUTTON_A: [pygame.K_RETURN],
                     pygame.CONTROLLER_BUTTON_B: [pygame.K_ESCAPE],
                     pygame.CONTROLLER_BUTTON_START: [pygame.K_ESCAPE],
                     pygame.CONTROLLER_BUTTON_DPAD_UP: [pygame.K_UP],
                     pygame.CONTROLLER_BUTTON_DPAD_DOWN: [pygame.K_DOWN]}.get(b, [])
-        if b == pygame.CONTROLLER_BUTTON_START:
-            return [pygame.K_ESCAPE]
-        if game.state in ("dead", "won"):
-            return {pygame.CONTROLLER_BUTTON_A: [pygame.K_r], pygame.CONTROLLER_BUTTON_DPAD_LEFT: [pygame.K_LEFT],
+        elif b == pygame.CONTROLLER_BUTTON_START:
+            keys = [pygame.K_ESCAPE]
+        elif game.state in ("dead", "won"):
+            keys = {pygame.CONTROLLER_BUTTON_A: [pygame.K_r], pygame.CONTROLLER_BUTTON_DPAD_LEFT: [pygame.K_LEFT],
                     pygame.CONTROLLER_BUTTON_DPAD_RIGHT: [pygame.K_RIGHT]}.get(b, [])
-        if pl is not None and pl.crafting:
-            return {pygame.CONTROLLER_BUTTON_A: [pygame.K_RETURN],
-                    pygame.CONTROLLER_BUTTON_B: [pygame.K_c],
-                    pygame.CONTROLLER_BUTTON_Y: [pygame.K_c],
-                    pygame.CONTROLLER_BUTTON_BACK: [pygame.K_c],
+        elif pl is not None and pl.crafting:
+            keys = {pygame.CONTROLLER_BUTTON_A: [pygame.K_RETURN],
+                    pygame.CONTROLLER_BUTTON_B: [pygame.K_ESCAPE],                # close
                     pygame.CONTROLLER_BUTTON_DPAD_UP: [pygame.K_UP],
                     pygame.CONTROLLER_BUTTON_DPAD_DOWN: [pygame.K_DOWN],
-                    pygame.CONTROLLER_BUTTON_DPAD_LEFT: [pygame.K_LEFT],     # previous category
-                    pygame.CONTROLLER_BUTTON_DPAD_RIGHT: [pygame.K_RIGHT],   # next category
+                    pygame.CONTROLLER_BUTTON_DPAD_LEFT: [pygame.K_LEFT],      # previous category
+                    pygame.CONTROLLER_BUTTON_DPAD_RIGHT: [pygame.K_RIGHT],    # next category
                     pygame.CONTROLLER_BUTTON_LEFTSHOULDER: [pygame.K_q],
-                    pygame.CONTROLLER_BUTTON_RIGHTSHOULDER: [pygame.K_e]}.get(b, [])
-        return {pygame.CONTROLLER_BUTTON_A: [pygame.K_SPACE],
-                pygame.CONTROLLER_BUTTON_B: [pygame.K_r],               # throw
-                pygame.CONTROLLER_BUTTON_X: [pygame.K_f],               # use consumable
-                pygame.CONTROLLER_BUTTON_Y: [pygame.K_c],
-                pygame.CONTROLLER_BUTTON_BACK: [pygame.K_c],
-                pygame.CONTROLLER_BUTTON_LEFTSHOULDER: [pygame.K_q],
-                pygame.CONTROLLER_BUTTON_RIGHTSHOULDER: [pygame.K_e],
-                pygame.CONTROLLER_BUTTON_DPAD_UP: [pygame.K_1],         # previous weapon
-                pygame.CONTROLLER_BUTTON_DPAD_DOWN: [pygame.K_2],       # next weapon
-                pygame.CONTROLLER_BUTTON_DPAD_LEFT: [pygame.K_3],       # previous consumable
-                pygame.CONTROLLER_BUTTON_DPAD_RIGHT: [pygame.K_4]}.get(b, [])
+                    pygame.CONTROLLER_BUTTON_RIGHTSHOULDER: [pygame.K_e]}.get(b)
+            if keys is None:                                                  # the crafting button closes it again
+                return [e for e in self.bound("b:%d" % b, game) if e.action == "craft"]
+        else:
+            return self.bound("b:%d" % b, game)
+        return [self.key(k) for k in keys]
 
     def update(self, dt, game):
         """Left stick scrolls the crafting list / pause menu, with key-repeat. Returns [(slot, key event)]."""

@@ -28,7 +28,6 @@ WARN = (230, 150, 90)
 TRAITS = {
     "Brave": "big beasts can't fling you as far",
     "Glutton": "gets hungry faster, but food does half as much again",
-    "Clumsy": "hits harder, but sometimes fumbles the weapon",
     "Swift": "quicker on your feet, but running tires you sooner",
     "Tough": "takes less damage",
     "Sneaky": "animals notice you later",
@@ -158,8 +157,6 @@ class ExtrasMixin:
             m *= 1.2
         if self.has_trophy("alpha"):
             m *= 1.1
-        if self.trait() == "Clumsy":
-            m *= 1.15
         if self.blessed("bear"):
             m *= 1.15
         return m
