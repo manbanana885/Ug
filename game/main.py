@@ -6,6 +6,8 @@ import sys
 # pad, so a Nintendo pad's top X button is the same button as an Xbox pad's top Y (see controls.py).
 os.environ.setdefault("SDL_GAMECONTROLLER_USE_BUTTON_LABELS", "0")
 
+import time  # noqa: E402
+
 import pygame  # noqa: E402  (after the SDL hint above)
 
 from .config import WIDTH, HEIGHT, FPS, TITLE
@@ -15,9 +17,16 @@ def run_game(screen, game):
     """Play until the player quits to the title (returns a message to show there, or None)."""
     from .menus import waiting_screen
     clock = pygame.time.Clock()
+    prof = None
+    if "--profile" in sys.argv:
+        from .profiler import FrameProfiler
+        prof = FrameProfiler()
     while True:
+        t_wait = time.perf_counter()
         dt = min(clock.tick(game.prefs.get("fps", FPS)) / 1000.0, 0.05)
         game.fps_now = clock.get_fps()
+        t0 = time.perf_counter()
+        timing = prof is not None and prof.begin(game)
         c = game.client
         if c is not None and c.state != "playing":                 # joining: wait for the host's island
             for ev in pygame.event.get():
@@ -59,6 +68,11 @@ def run_game(screen, game):
             for slot, k in game.pad.update(dt, game):  # left stick scrolling menus
                 game.handle(k, slot)
         if game.quit or game.to_title:
+            if prof is not None:
+                if prof.on:
+                    prof.prof.disable()
+                path = prof.report(game)
+                print("Profile report written to", path) if path else print("(no gameplay frames to report)")
             if game.host is not None:
                 game.host.close()
             if game.client is not None:
@@ -68,12 +82,19 @@ def run_game(screen, game):
                 pygame.quit()
                 sys.exit()
             return None
+        t1 = time.perf_counter()
         game.update(dt)
+        t2 = time.perf_counter()
         if game.client is not None and game.client.error:
             pygame.mixer.music.fadeout(400)
             return game.client.error
         game.draw()
+        t3 = time.perf_counter()
         pygame.display.flip()
+        if prof is not None:
+            w, sc, ov = game.draw_times
+            prof.end({"wait": t0 - t_wait, "events": t1 - t0, "update": t2 - t1, "world": w, "scale": sc,
+                      "overlay": ov, "flip": time.perf_counter() - t3} if timing else {})
 
 
 def main():

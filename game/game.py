@@ -2,6 +2,7 @@
 import contextlib
 import math
 import random
+import time
 
 import pygame
 
@@ -178,6 +179,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         # pickups are drawn at 1.35x (placeables at 1x); see Pickup.frame
         self.world_surf = None      # what the world is drawn on at a lower render scale (then stretched to the screen)
         self.fps_now = 0.0          # measured frame rate (main.py), for the FPS counter
+        self.draw_times = (0.0, 0.0, 0.0)
         self.frame_no = 0
         self.sprites.set_view_scale(self.render_scale())
         self.preload_sprites()
@@ -3071,13 +3073,17 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             if self.world_surf is None or self.world_surf.get_size() != (cam.w, cam.h):
                 self.world_surf = pygame.Surface((cam.w, cam.h)).convert()
             self.screen = self.world_surf
+        t0 = time.perf_counter()
         try:
             self.draw_world()
         finally:
             self.screen = real
+        t1 = time.perf_counter()
         if (cam.w, cam.h) != (WIDTH, HEIGHT):
             pygame.transform.scale(self.world_surf, (WIDTH, HEIGHT), real)     # ...and stretch it in one pass
+        t2 = time.perf_counter()
         self.draw_overlays()
+        self.draw_times = (t1 - t0, t2 - t1, time.perf_counter() - t2)       # (for --profile)
 
     def draw_world(self):
         """Everything in the world, on self.screen (the screen, or the smaller world surface)."""
