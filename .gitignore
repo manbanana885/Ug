@@ -11,3 +11,6 @@ settings.json
 
 # built packages (tools/make_pi_dist.py)
 dist/
+
+# --profile output
+profile_report.txt
