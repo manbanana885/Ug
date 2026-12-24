@@ -3,3 +3,4 @@
 *.wav binary
 *.ods binary
 *.sh text eol=lf
+*.bat text eol=crlf

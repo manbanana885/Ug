@@ -188,5 +188,8 @@ def restart():
     """Start a fresh copy of the game (so the new code loads) and end this one."""
     import pygame
     pygame.quit()
-    subprocess.Popen([sys.executable, "-m", "game.main"], cwd=ROOT)
+    if getattr(sys, "frozen", False):                     # Ug.exe (the Windows build): just start it again
+        subprocess.Popen([sys.executable], cwd=ROOT)
+    else:
+        subprocess.Popen([sys.executable, "-m", "game.main"], cwd=ROOT)
     sys.exit(0)

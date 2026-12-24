@@ -24,7 +24,29 @@ Dying (the whole tribe) starts a new game back on Island 1 with new cavemen. The
 
 Island sizes vary: each one rolls a size from about 70% to 100% of the map, and later islands tend to be bigger.
 
-`run_game.bat` (or `python -m game.main`). Needs Python with `pygame-ce` and `numpy`.
+## Installing
+
+**Windows, the easy way (no Python needed):** download **`Ug-windows-<version>.zip`**, unzip it anywhere
+(your Documents or Desktop, not inside Program Files), open the `Ug` folder and double-click **`Ug.exe`**.
+The first time, Windows may say "Windows protected your PC" because the game isn't signed by a big company:
+click **More info**, then **Run anyway**. To make a desktop shortcut, right-click `Ug.exe` > **Show more
+options** > **Send to** > **Desktop (create shortcut)**. Updating works from the title screen as usual (see
+Updating below). If the game ever crashes, the error is saved in `ug_crash.txt` in the same folder.
+To build that zip yourself: `python tools/make_windows_exe.py` (it lands in `dist/`; the first run sets up a
+build environment with PyInstaller in `build/`, using Python 3.13 if it's installed).
+
+**Windows, from the source:**
+1. Install Python 3.9 or newer from [python.org](https://www.python.org/downloads/windows/), ticking
+   **"Add python.exe to PATH"** in the installer. (A version or two behind the newest is safest: pygame-ce
+   sometimes takes a while to support a brand-new Python.)
+2. Get the game: on GitHub click **Code > Download ZIP** and unzip it, or `git clone` it.
+3. Double-click **`install_windows.bat`** in the game folder. It makes a private Python environment (`.venv`)
+   with pygame-ce and numpy, and puts **Ug** shortcuts on the Desktop and in the Start menu. Run it again
+   any time; it's safe to repeat.
+4. Play from the shortcut, or double-click `run_game.bat` (it shows a console window, handy if something goes
+   wrong).
+
+**Any computer with Python:** `pip install -r requirements.txt`, then `python -m game.main`.
 
 **Raspberry Pi 4 / Linux:** build the package on your PC with `python tools/make_pi_dist.py` (it lands in
 `dist/`), copy it over, then: `tar xzf Ug-pi-*.tar.gz && cd Ug && ./install_pi.sh` once (installs the libraries,
@@ -39,7 +61,9 @@ counter, with High and Low (Pi) presets.
 **Updating:** choose **Update game** on the title screen. It asks GitHub whether there's a newer version and,
 if you say so, installs it and restarts the game. If your game folder is a git clone it uses git (and won't
 touch files you've changed: commit or stash them first). Otherwise it downloads the newest zip and unpacks it
-over the folder, noting the version in `.ug_version`. Your `settings.json` is always kept.
+over the folder, noting the version in `.ug_version`. Your `settings.json` is always kept. The Windows `Ug.exe`
+version updates the same way (the game's files sit beside the .exe); only if a future version needs a new
+Python library would you need a fresh `Ug-windows` zip.
 
 ## Animals
 29 species - dinosaurs, paleolithic beasts and a few odd island creatures - live on the island, each with its own model, stats and
@@ -542,6 +566,10 @@ game/settings.py   saved preferences (fullscreen, music)
 tools/build_music.py  synthesises the music
 tools/build_sfx.py    synthesises the sound effects
 tools/voice.py        caveman voice synth (grunts, chants)
+tools/make_pi_dist.py      packs the Raspberry Pi / Linux version
+tools/make_windows_exe.py  builds the Windows version with Ug.exe (PyInstaller)
+tools/ug_launcher.py       Ug.exe's starting point: loads the game from the files beside it
+tools/win_setup.py         icon and shortcuts for install_windows.bat
 game/fauna.py      animal species (from data/animals.csv) and their behaviour
 blender/animals.py    the animal models (two parametric bodies + per-species parts)
 blender/items2.py     animal drops and the gear made from them
