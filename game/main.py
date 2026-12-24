@@ -106,7 +106,7 @@ def main():
     pygame.display.set_caption(TITLE)
     from .sprites import SpriteBank
     from .game import Game
-    from .menus import title_screen, join_screen, update_screen, controls_screen, perf_screen
+    from .menus import title_screen, join_screen, update_screen, controls_screen, perf_screen, difficulty_screen
     from .netplay import NetHost, NetClient
     try:
         from pygame._sdl2 import controller
@@ -126,8 +126,8 @@ def main():
         if choice == "controls":
             controls_screen(screen, sprites)
             continue
-        if choice == "performance":
-            perf_screen(screen, sprites)
+        if choice in ("performance", "hud"):
+            perf_screen(screen, sprites, choice)
             continue
         if choice == "join":
             picked = join_screen(screen, sprites)
@@ -136,14 +136,20 @@ def main():
             conn, game_name, player_name = picked
             game = Game(screen, sprites, client=NetClient(conn, game_name, player_name))
         elif choice == "host":
+            mode = difficulty_screen(screen, sprites)
+            if mode is None:
+                continue
             try:
                 host = NetHost()
             except OSError as ex:
                 message = "Couldn't start hosting: %s" % ex
                 continue
-            game = Game(screen, sprites, host=host)
+            game = Game(screen, sprites, host=host, mode=mode)
         else:
-            game = Game(screen, sprites)
+            mode = difficulty_screen(screen, sprites)
+            if mode is None:
+                continue
+            game = Game(screen, sprites, mode=mode)
         message = run_game(screen, game)
     pygame.quit()
 

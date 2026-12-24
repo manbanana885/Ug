@@ -154,6 +154,28 @@ def quad(m, d, b, L=2.0, H=1.0, W=0.6, D=0.7, leg_r=0.12, neck=(0.4, 0.3), nr=No
     return root, pose, parts
 
 
+def tail_swing(pose, p, lift=0.0):
+    """Swap a quadruped's head-butt for a tail swing: wind up, whip the tail round (the body turns into it, the
+    head looks back along it), follow through. 6 attack frames; the hit lands on frame 3."""
+    body, tl, nk = p["body"], p["tail"], p["neck"]
+    BODY = [-0.25, -0.4, 0.15, 0.5, 0.35, 0.1]           # the body turns with the tail: the tip sweeps a wide arc
+    TAIL = [-0.5, -0.75, 0.45, 0.95, 0.6, 0.15]
+    LIFT = [0.05, 0.1, 0.2, 0.25, 0.15, 0.05]
+
+    def swing_pose(anim, t):
+        pose("idle" if anim == "attack" else anim, t)
+        if anim == "attack":
+            q = min(5, int(t * 6 + 0.01))
+            body.rotation_euler.z = BODY[q]
+            body.rotation_euler.x = -0.06 * BODY[q]                  # leans into the swing
+            tl.rotation_euler.y = lift * LIFT[q] * 4
+            tl.rotation_euler.z = TAIL[q]
+            nk.rotation_euler.z = -0.7 * BODY[q]                       # watching what it's hitting
+            for name, (hp, sy) in p["legs"].items():                   # feet braced wide
+                hp.rotation_euler.x = 0.12 * sy
+    return swing_pose
+
+
 def horn(name, p0, p1, r, parent, m=None, segs=6):
     return limb(name, p0, p1, r, r * 0.08, m or M["bone"], parent, segs=segs)
 
@@ -323,7 +345,7 @@ def build_megalania():
 # ---------------------------------------------------------------- species: dinosaur herbivores
 def build_galli():
     m, d, b = mats("galli", "#c8a868", "#8a6a40", "#ece0c0")
-    root, pose, p = biped(m, d, b, s=0.5, hip=1.2, neck=(0.32, 0.78), nr=0.55, head=0.7, snout=0.5, bw=0.8,
+    root, pose, p = biped(m, d, b, s=1.0, hip=1.2, neck=(0.32, 0.78), nr=0.55, head=0.7, snout=0.5, bw=0.8,
                           tail=0.9, arms=0.9, legs=0.85, jaw_open=0.3)
     return root, pose
 
@@ -378,7 +400,7 @@ def build_stego():
     for sy in (0.15, -0.15):
         for k in (0, 1):
             horn("spike", (-1.4 - k * 0.3, 0, -0.35 - k * 0.08), (-1.55 - k * 0.3, sy * 4, -0.15 - k * 0.08), 0.07, p["tail"])
-    return root, pose
+    return root, tail_swing(pose, p, lift=0.15)
 
 
 def build_ankylo():
@@ -394,7 +416,7 @@ def build_ankylo():
         for k in range(4):
             horn("sidespike", (0.9 - k * 0.6, sy * 0.75, 0.0), (0.9 - k * 0.6, sy * 1.05, 0.05), 0.1, p["torso"], M["bone"], segs=5)
     rock("club", 0.32, (-1.75, 0, -0.42), d, p["tail"], scale=(1.1, 1.3, 0.8), jag=0.15)
-    return root, pose
+    return root, tail_swing(pose, p, lift=0.3)
 
 
 def build_bronto():
@@ -597,7 +619,7 @@ ANIMALS = {
     "compy": (build_compy, 1.3, 0.6), "dilo": (build_dilo, 4.4, 2.2), "utah": (build_utah, 5.8, 2.6),
     "trex": (build_trex, 10.5, 4.8), "ptera": (build_ptera, 4.6, 1.2), "spino": (build_spino, 10.5, 5.2),
     "direwolf": (build_direwolf, 2.4, 1.3), "smilodon": (build_smilodon, 2.6, 1.4), "cavebear": (build_cavebear, 2.9, 2.0),
-    "hyena": (build_hyena, 2.2, 1.4), "megalania": (build_megalania, 5.6, 0.9), "galli": (build_galli, 1.9, 1.2),
+    "hyena": (build_hyena, 2.2, 1.4), "megalania": (build_megalania, 5.6, 0.9), "galli": (build_galli, 3.8, 2.4),
     "para": (build_para, 6.5, 3.4), "pachy": (build_pachy, 3.9, 2.0), "trike": (build_trike, 6.6, 3.0),
     "stego": (build_stego, 7.6, 3.8), "ankylo": (build_ankylo, 6.0, 1.8), "bronto": (build_bronto, 12.5, 8.0),
     "mammoth": (build_mammoth, 5.6, 4.2), "rhino": (build_rhino, 4.3, 2.3), "sloth": (build_sloth, 4.0, 2.9),
@@ -616,4 +638,5 @@ for _id, (_fn, _len, _ht) in ANIMALS.items():
         def build():
             return fn()[:2]
         return build
-    ASSETS["animal_" + _id] = (_wrap(), CHAR_ANIMS, (rx, ry), tz, dens)
+    anims = dict(CHAR_ANIMS, attack=6) if _id in ("stego", "ankylo") else CHAR_ANIMS     # (the long tail swing)
+    ASSETS["animal_" + _id] = (_wrap(), anims, (rx, ry), tz, dens)

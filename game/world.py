@@ -482,7 +482,7 @@ class Island:
                 ch = self._render_chunk(cam, cx, cy)
                 made += 1
                 self.chunks[key] = ch
-                while len(self.chunks) > 70:
+                while len(self.chunks) > getattr(self, "max_chunks", 70):     # (more for split screen)
                     self.chunks.popitem(last=False)
             if ch and screen is not None:
                 surf, ox, oy = ch

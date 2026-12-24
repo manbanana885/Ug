@@ -174,7 +174,7 @@ class ExtrasMixin:
     def update_survival_extras(self, dt, moving):
         p = self.player
         heat = p.expo.get("heat", 0.0) if isinstance(p.expo.get("heat", 0.0), (int, float)) else 0.0
-        drain = (0.2 if moving else 0.15) * (1 + 1.2 * min(1.5, heat)) * self.diff["hunger"]
+        drain = (0.2 if moving else 0.15) * (1 + 1.2 * min(1.5, heat)) * self.diff["hunger"] * self.survival_k()
         p.thirst = max(0.0, p.thirst - drain * dt)
         m = self.weather.mix
         if m["rain"] > 0.3 and not p.expo.get("shelter"):
@@ -185,8 +185,8 @@ class ExtrasMixin:
             if int(self.time) % 10 == 0 and int(self.time - dt) % 10 != 0:
                 self.say("%s is dying of thirst! Find fresh water." % p.name, RED)
         elif p.thirst < 20:
-            p.stamina = max(0.0, p.stamina - 1.0 * dt)
-            self.note("thirsty", "Thirsty! Drink at a lake or oasis (Space at the water's edge). Sea water is too salty.",
+            p.stamina = max(0.0, p.stamina - 1.0 * self.survival_k() * dt)
+            self.note("thirsty", "Thirsty! Drink at a spring, lake or oasis (Space at the water's edge).",
                       (120, 180, 255))
         # food goes off
         hot = (1.6 if heat > 0.4 else 1.0) * (0.33 if p.count("Clay Pot") else 1.0)
@@ -268,13 +268,7 @@ class ExtrasMixin:
             self.say("Glug glug. Fresh water!" + (" Filled %d water skin%s." % (skins, "s" if skins > 1 else "") if skins else ""),
                      (120, 180, 255))
             return True
-        if w == "salt" and self.feature_ground_action(w):
-            return True
-        if w == "salt":
-            p.thirst = max(0.0, p.thirst - 5)
-            p.cooldown = 0.6
-            self.sfx.play("splash", 0.4)
-            self.say("Bleh! Sea water - that only makes you thirstier. Find a lake or an oasis.", WARN)
+        if w == "salt" and self.feature_ground_action(w):      # (fishing, clay - sea water isn't for drinking)
             return True
         return False
 
@@ -398,12 +392,14 @@ class ExtrasMixin:
             a.called_t = 0.0 if od < 2.5 else a.called_t - dt
             t = a.ally_target = None
         sp = a.sp
-        reach = a.radius + (t.radius if t is not None else 0) + 0.7
+        tail = a.tail_reach()                                  # stegosaurus / ankylosaur: fights with its tail
+        reach = (tail if tail is not None else a.radius + 0.7) + (t.radius if t is not None else 0)
         if a.attack_t >= 0:
             a.attack_t += dt
             if t is not None and not a.hit_done and a.attack_t > a.attack_len * 0.5:
                 a.hit_done = True
-                if math.hypot(t.x - a.x, t.y - a.y) < reach + 0.4:
+                if (a.tail_hits(t.x, t.y, t.radius) if tail is not None else
+                        math.hypot(t.x - a.x, t.y - a.y) < reach + 0.4):
                     self.animal_hits_animal(a, t, sp.attack * 1.2 * a.power * (0.35 if a.calf else 1.0))
             if a.attack_t >= a.attack_len:
                 a.attack_t = -1
@@ -411,30 +407,93 @@ class ExtrasMixin:
             a.anim = "idle"
             return
         a.cooldown -= dt
+        a.aside_t = getattr(a, "aside_t", 0.0) - dt
         if t is not None:
+            a.spread_out(self, dt, t.x, t.y)                    # (several pets don't stack on one foe)
             tx, ty, speed = t.x, t.y, sp.speed * 1.15
             if math.hypot(t.x - a.x, t.y - a.y) < reach:
-                a.facing = math.atan2(t.y - a.y, t.x - a.x)
-                if a.cooldown <= 0:
+                if tail is not None:
+                    ready = a.tail_turn(t.x, t.y, dt)          # back round toward it, then swing
+                    a.anim = "walk" if not ready else "idle"
+                    a.anim_t += dt * 1.2
+                else:
+                    a.facing = math.atan2(t.y - a.y, t.x - a.x)
+                    ready = True
+                    a.anim = "idle"
+                if ready and a.cooldown <= 0:
                     a.attack_t, a.hit_done = 0.0, False
-                a.anim = "idle"
                 return
-        elif od > 3.5:
+        elif od > self.pet_keep(a) + (3.0 if getattr(a, "aside_t", 0) > 0 else 0.0):
             tx, ty = owner.x, owner.y
             speed = sp.speed * (1.4 if getattr(a, "called_t", 0) > 0 else 1.25 if od > 9 else 0.8)
         else:
-            a.anim = "idle"
-            return
-        nx, ny = a.nav_target(self, tx, ty, dt)
-        dx, dy = nx - a.x, ny - a.y
-        d = max(0.01, math.hypot(dx, dy))
-        vx, vy = dx / d * speed, dy / d * speed
-        if not a.on_path:
-            vx, vy = a.steer(self, vx, vy, dt, d)
+            away = self.pet_room(a, owner, od, dt)            # big pets give their human room to work
+            if away is None:
+                a.anim = "idle"
+                return
+            tx, ty = away
+            a.aside_t = 2.0                                    # (and doesn't come straight back)
+            speed = sp.speed * 0.6
+        vx, vy = a.walk_to(self, tx, ty, speed, dt)         # round trees and rocks, and works itself free
         a.facing = math.atan2(vy, vx) if (vx or vy) else a.facing
-        a.move(self, vx, vy, dt)
         a.anim = "walk"
         a.anim_t += dt * speed / max(0.1, sp.speed)
+
+    def pet_keep(self, a):
+        """How close a pet comes before it stops following: the bigger the beast, the more room it leaves."""
+        return 3.5 if a.calf else max(3.5, a.radius + 3.0)
+
+    def pet_approached(self, a, owner, od, dt):
+        """True while the human is deliberately walking up to the pet (facing it and closing in): it then
+        holds still so they can climb on, pat it, and so on. Stays true a moment after they stop."""
+        dx, dy = a.x - owner.x, a.y - owner.y
+        facing = (dx * math.cos(owner.facing) + dy * math.sin(owner.facing)) / max(0.01, od) > 0.6
+        last = getattr(a, "owner_d", od)
+        a.owner_d = od
+        if not facing:
+            a.approach_t = 0.0
+        elif od < last - 0.4 * dt:                             # walking toward it
+            a.approach_t = 2.5
+        elif od < a.radius + 1.6 and getattr(a, "approach_t", 0.0) > 0:          # walked right up to it: waits while faced
+            pass
+        else:
+            a.approach_t = max(0.0, getattr(a, "approach_t", 0.0) - dt)
+        return a.approach_t > 0
+
+    def pet_room(self, a, owner, od, dt):
+        """A grown pet standing too close to its human (or on top of something lying near them) steps aside,
+        unless they're walking up to it on purpose. Returns where to step to, or None to stay put."""
+        if a.calf:
+            return None
+        if self.pet_approached(a, owner, od, dt):
+            a.facing = math.atan2(owner.y - a.y, owner.x - a.x)   # turns to its human, ready to be ridden
+            return None
+        room = a.radius + 1.8
+        push_x = push_y = 0.0
+        if od < room:                                          # out of their way
+            k = (room - od) / room + 0.3
+            push_x += (a.x - owner.x) / max(0.01, od) * k
+            push_y += (a.y - owner.y) / max(0.01, od) * k
+        a.space_t = getattr(a, "space_t", 0.0) - dt
+        if a.space_t <= 0:                                     # (a quick look at what's lying about)
+            a.space_t = 0.5
+            a.on_items = [(it.x, it.y) for it in self.pickups
+                          if abs(it.x - a.x) < a.radius + 0.6 and abs(it.y - a.y) < a.radius + 0.6
+                          and math.hypot(it.x - owner.x, it.y - owner.y) < 8]
+        for ix, iy in getattr(a, "on_items", ()):              # don't stand on the loot
+            d = math.hypot(a.x - ix, a.y - iy)
+            if d < a.radius + 0.6:
+                k = (a.radius + 0.6 - d) / (a.radius + 0.6) + 0.2
+                if d < 0.05:                                   # right on top of it: off away from its human
+                    push_x += (a.x - owner.x) / max(0.01, od) * k
+                    push_y += (a.y - owner.y) / max(0.01, od) * k
+                else:
+                    push_x += (a.x - ix) / d * k
+                    push_y += (a.y - iy) / d * k
+        n = math.hypot(push_x, push_y)
+        if n < 0.05:
+            return None
+        return a.x + push_x / n * 2.0, a.y + push_y / n * 2.0
 
     # ================================================================ animal hooks
     def animal_pre_update(self, a, dt):
@@ -882,15 +941,9 @@ class ExtrasMixin:
         if goal is None:
             a.anim = "idle"
             return
-        nx, ny = a.nav_target(self, goal[0], goal[1], dt)
-        dx, dy = nx - a.x, ny - a.y
-        d = max(0.01, math.hypot(dx, dy))
-        vx, vy = dx / d * speed, dy / d * speed
-        if not a.on_path:
-            vx, vy = a.steer(self, vx, vy, dt, d)
+        vx, vy = a.walk_to(self, goal[0], goal[1], speed, dt)
         if vx or vy:
             a.facing = math.atan2(vy, vx)
-        a.move(self, vx, vy, dt)
         a.anim = "walk"
         a.anim_t += dt * speed / a.sp.speed
 
@@ -1200,7 +1253,7 @@ class ExtrasMixin:
             if getattr(a, "boss", False) and abs(a.x - p.x) < 24 and abs(a.y - p.y) < 24:
                 frac = a.health / a.max_health if self.client is None else getattr(a, "hp_frac", 1.0)
                 w = 420
-                x, y = WIDTH / 2 - w / 2, 34
+                x, y = WIDTH / 2 - w / 2, getattr(self, "boss_y", 34)     # (lower in the compact HUD)
                 pygame.draw.rect(self.screen, (15, 12, 9), (x, y, w, 14), border_radius=4)
                 pygame.draw.rect(self.screen, (170, 40, 40), (x + 2, y + 2, max(0, (w - 4) * frac), 10), border_radius=3)
                 self.text(a.name.upper(), (WIDTH / 2, y + 16), self.font, (240, 170, 120), center=True)

@@ -8,6 +8,9 @@ Gather, craft, eat, fight off raptors, and build a **Wooden Raft** to escape.
 The raft takes the whole tribe on to the **next island**, and each one is harder than the last.
 You keep your cavemen, everything you carry, your wounds and your hunger, and health is topped up to at
 least 60 on the voyage. A tribemate who was down when the raft left is fished out with nothing.
+**Difficulty:** choosing Play (or Host net game) asks first: **Normal**, or **Kids (easy)**, where tiredness,
+hunger and thirst build up ten times slower. The choice lasts the whole run and is remembered for next time.
+
 Dying (the whole tribe) starts a new game back on Island 1 with new cavemen. The HUD shows `Island N  Day D`.
 
 | per island past the first | |
@@ -49,7 +52,11 @@ habits. All of their numbers come from **`data/animals.csv`** (edit it to rebala
 * **The food chain:** hungry carnivores hunt smaller animals - herbivores and smaller predators alike (a T. rex
   takes raptors, a sabre-tooth takes hyenas and wolves). Packs (raptors, dire wolves, hyenas, compies) take on
   something a size bigger, calves are easy targets, and armoured animals are safe from all but the biggest.
-  Prey bolts with its herd, or turns and fights if it's brave (and mammoth / triceratops herds rally round).
+  The T. rex even goes after the giants. Big predators (T. rex, Spinosaurus, Utahraptor, sabre-tooth, cave bear,
+  Megalania) chase whatever is nearest: if another animal is closer to it than you are, it goes for that instead
+  (unless you've just hurt it) - lead one into a herd to get away.
+  Prey bolts with its herd, or turns and fights if it's brave. When a predator attacks a mammoth, triceratops or
+  stegosaurus, its herd and any of its kind nearby gang up on the predator.
   After a kill the predator eats for a while, then leaves the hide, bones and some meat for you to scavenge;
   a herbivore that kills an attacker leaves the whole carcass. Nearby players hear about it. A hunting
   predator ignores you unless you get close or attack it.
@@ -68,6 +75,12 @@ habits. All of their numbers come from **`data/animals.csv`** (edit it to rebala
   venomous, Pteranodons dive from the sky and steal food, Parasaurolophus honks bring predators, Ankylosaurus
   and Glyptodon armour halves damage except from spears / thrown / heavy weapons, beavers fell trees, the
   T. rex roars and shakes the ground, Compsognathus swarms scatter when one dies, only elk stags fight.
+* **Tail fighters:** a Stegosaurus or Ankylosaurus doesn't come at you head first - it swings round to put its
+  back to you, then sweeps its tail across behind it (spikes, or a club that stuns you as well as sending you
+  flying). The turn is your warning: get out of the swing, or come at it from the front. Tamed ones and the
+  ones you ride fight with their tails too, hitting anything round them.
+* **Packs fan out:** a group attacking the same thing spreads round it instead of piling onto one spot -
+  pteranodons and bats circle with room for their wings, raptors and wolves surround you.
 * Kills drop meat and parts (Horn, Tusk, Bone Plate, Thick Scale, Giant Tooth, hides, feathers...) for
   bone/horn/tusk weapons, scale and bone-plate armour, and a Feather Hat (animals notice you later).
 
@@ -202,7 +215,7 @@ Lash bone onto a regular tool or weapon to upgrade it (the old one is used up):
 ## Survival extras
 * **Thirst:** a second bar beside Hunger. It drains faster in the heat and kills slowly at zero. Press Space
   at a **spring** (little stone pools scattered over every island, one near where you land), a lake or an oasis
-  pool to drink. Sea water is salty and makes it worse. Rain tops you up a little; fruit is juicy (+10),
+  pool to drink (not the sea). Rain tops you up a little; fruit is juicy (+10),
   coconuts very (+30); each piece of meat you eat makes you a little thirstier (-5).
   A **Water Skin** (Small Hide + Vine) fills when you drink and is drunk later like food (F / X).
 * **Food spoils:** Raw Meat in the bag rots one piece every ~2 minutes (Cooked Meat ~5; faster in the heat),
@@ -299,7 +312,8 @@ Lash bone onto a regular tool or weapon to upgrade it (the old one is used up):
 * **Tribe members:** some islands have a **stranded caveman** who waves to you as you come near. Talk to him
   (Space) and he joins your tribe. Once the other tribe is a good friend (3 trades), you can also recruit one of
   them the same way. Tribe members fight beside you, and when there's no fight they fetch things lying near you
-  and hand them over. They sail with you to the next island.
+  and hand them over. They sail with you to the next island. Tribe members and tamed animals plan a way round
+  trees and rocks; if one gets wedged it tries another way round, and if that fails it scrambles to open ground.
 * **Cause of death:** the death screen says what killed you ("Killed by a Velociraptor", "fire", "thirst",
   "a falling rock from the volcano"...).
 * **Personality:** every caveman rolls a trait (shown under the name): **Brave** (flung less far), **Glutton**
@@ -321,7 +335,9 @@ Lash bone onto a regular tool or weapon to upgrade it (the old one is used up):
   be ridden too. Once it's **fully grown**, press Space beside it to climb on. Mounts are fast (mammoths and trikes
   are steady, gallimimus very quick), never tire, carry Big Logs as if they weighed nothing, and trample smaller
   beasts underfoot. Space while riding attacks with the mount (tusks, horns, plates), or hops you down if nothing
-  is in front.
+  is in front. Grown pets give you room: they stop further back, step aside if they're crowding you or standing
+  on something lying nearby, and only hold still when you walk up to them facing them. Space picks things up and
+  uses a fire or other thing in front of you before it climbs on.
 * **Pottery:** dig **Clay** (Space) on the banks of lakes and oases and on muddy shores where grass or jungle meets
   the sea, or pick up lumps lying there. Fire 3 Clay into a **Clay Pot** in a smelter (Pottery tab). A pot:
   * fills at fresh water as a **Pot of Water** (a full drink, twice a Water Skin's),
@@ -383,7 +399,10 @@ The title screen has **Play**, **Host net game** and **Join net game**.
 
 **Local co-op (up to 4 on one screen):** in any game, press **START** (or BACK) on another controller and a
 new caveman joins the tribe next to you. Player 1 uses the keyboard/mouse and/or the first controller. The
-camera stays between you and a leash keeps you on one screen; player 2's panels are on the right.
+camera stays between you; player 2's panels are on the right. Wander far apart and the screen **splits**
+(halves for two, quarters for three or four, with the island map in the spare quarter) and each player turns
+their own view; come back together and it merges again, turned the way player 1 had it. Set *Split screen* to
+*Off* on the HUD screen to share one screen instead, with a leash that keeps you together.
 
 **Net play (up to 4):** the host's computer runs the island; everyone needs the same copy of the game.
 * **Host:** choose *Host net game*. You start playing straight away; the top of the screen and the pause

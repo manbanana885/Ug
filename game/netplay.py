@@ -440,7 +440,8 @@ class NetClient:
             spd = getattr(p, "base_speed", p.speed) * pace_for(push, bool(run and not p.exhausted))[0]
             p.facing = math.atan2(my, mx)
             p.move(g, mx / push * spd, my / push * spd, dt)
-            p.anim = "walk"
+            riding = getattr(p, "net_ride", 0.0) > 0                # sitting on a mount: it walks, we don't
+            p.anim = "idle" if riding else "walk"
             p.anim_t += dt * spd / p.speed
             self.history.append((self.seq, mx, my, run, dt))
             if p.anim == "walk":
@@ -464,6 +465,6 @@ class NetClient:
             it.pop = max(0.0, it.pop - dt)
         fire = g.nearest_fire(p.x, p.y)
         g.sfx.fire_volume(max(0.0, 1 - fire[2] / 14) * 0.6 if fire else 0.0)
-        g.sprites.pump(4)
+        g.sprites.pump(6, 3.0)
         g.shake = max(0.0, g.shake - dt)
         g.follow_camera(dt)

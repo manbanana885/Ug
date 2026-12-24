@@ -1,5 +1,6 @@
 """Game state, rules and drawing."""
 import contextlib
+import copy
 import math
 import random
 import time
@@ -9,13 +10,13 @@ import pygame
 from .camera import Camera
 from .config import WIDTH, HEIGHT, MAP, DAY_LENGTH, OCEAN_DEEP, SIN_E, COS_E
 from .entities import Prop, Pickup, Player, Projectile, Boomerang
-from .fauna import (Animal, find_path, load_species, FIXED_GROUPS, SIZE_GROUPS, SIZE_FIGHT, DEFEND_HERD, CALVES,
+from .fauna import (Animal, find_path, load_species, FIXED_GROUPS, SIZE_GROUPS, SIZE_FIGHT, DEFEND_HERD, CALVES, RALLY, APEX,
                     CHARGE_HIT_KNOCK, SIZE_RANK, PACK_HUNTERS)
 from .items import ITEMS, FIST, MISSILE, ROCK_ORDER, LURE_MEAT, LURE_FRUIT, load_recipes, random_name, has_need
 from .pad import Pad
 from . import controls
 from .controls_ui import ControlsEditor
-from .perf_ui import PerfScreen
+from .perf_ui import PerfScreen, HudScreen
 from .audio import Music, Sfx
 from . import settings as prefs
 from .world import (Island, SAND, GRASS, JUNGLE, ROCK, WATER, DESERT, OASIS, VOLCANO, LAVA, TARPIT, TAR, GRAVEYARD,
@@ -55,6 +56,8 @@ def pace_for(push, can_run):
     frac = min(1.0, (push - WALK_PUSH) / (RUN_PUSH - WALK_PUSH))
     return 1.0 + (RUN_MULT - 1.0) * frac, frac
 RUN_COST = 11.0             # stamina per second while running
+# difficulty modes: how fast tiredness, hunger and thirst build up (1 = normal)
+MODES = {"normal": 1.0, "kids": 0.1}
 SWING_COST = 6.0            # per attack / harvest swing
 WORK_COST = 6.0             # extra for chopping trees and breaking boulders
 THROW_COST = 8.0
@@ -143,7 +146,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
     burn_t = _per_player("burn_t")
     hurt_t = _per_player("hurt_t")
 
-    def __init__(self, screen, sprites, host=None, client=None):
+    def __init__(self, screen, sprites, host=None, client=None, mode="normal"):
         self.screen = screen
         self.sprites = sprites
         self.recipes = load_recipes()
@@ -165,6 +168,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.sfx = Sfx(self.music)
         self.sfx.set_enabled(self.prefs["sfx"])
         self.sfx.router = self.route_sound
+        self.mode = mode if mode in MODES else "normal"    # difficulty, picked before the game (menus.difficulty_screen)
         self.host = host            # NetHost when hosting a net game
         self.client = client        # NetClient when playing in someone else's game
         self.players = []
@@ -180,6 +184,9 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.world_surf = None      # what the world is drawn on at a lower render scale (then stretched to the screen)
         self.fps_now = 0.0          # measured frame rate (main.py), for the FPS counter
         self.draw_times = (0.0, 0.0, 0.0)
+        self.split_views = None     # split screen: [(player, Rect)] this frame, or None for one shared screen
+        self.split_on = False
+        self.view_fx = {}           # each split view's own sparkles, rain, smoke and surfaces
         self.frame_no = 0
         self.sprites.set_view_scale(self.render_scale())
         self.preload_sprites()
@@ -311,6 +318,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.craft_hit = {"tabs": [], "rows": []}
         self.fade_img, self.fade_t, self.intro_t, self.end_t = None, 0.0, 6.0, 0.0
         self.sparkles = []
+        self.view_fx = {}                            # (split views' effects belong to the old island)
         mm = self.island.minimap(170)
         self.minimaps = [pygame.transform.rotate(mm, -k * 45) for k in range(8)]
         self.cam.focus(pl.x, pl.y, self.island.ground(pl.x, pl.y))
@@ -323,6 +331,16 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.screen.blit(img, img.get_rect(center=(WIDTH / 2, HEIGHT / 2)))
         pygame.display.flip()
         pygame.event.pump()
+
+    def preload_animals(self, near=60):
+        """Load the sprites of the beasts living near the tribe's landing spot now, behind the loading screen, so
+        they don't have to stream in (and cost frames) the moment play starts. The rest stream in as you go."""
+        want = set()
+        for a in self.animals:
+            if any(abs(a.x - q.x) < near and abs(a.y - q.y) < near for q in self.players):
+                want.add((a.sp.asset, a.scale))
+        for asset, scale in sorted(want):
+            self.sprites.load_now(asset, scale)
 
     def preload_sprites(self):
         self.sprites.preload({ITEMS[i]["sprite"]: (1.0, 1.35) for i in ITEMS if not ITEMS[i].get("place")})
@@ -454,8 +472,11 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.intro_t = 6.0
         self.end_t = 0.0
         self.sparkles = []
+        self.view_fx = {}                            # (split views' effects belong to the old island)
         mm = self.island.minimap(170)
         self.minimaps = [pygame.transform.rotate(mm, -k * 45) for k in range(8)]
+        self.loading("Waking the animals...")
+        self.preload_animals()
         self.loading("Carving the island...")
         self.island.prewarm(self.cam)
         if self.host is not None:
@@ -465,7 +486,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         if p.kind in ("campfire", "smelter"):          # a smelter is a fire too
             self.fires.append(p)
         self.props.append(p)
-        self.grid.setdefault((int(p.x), int(p.y)), []).append(p)
+        p.gz = self.island.ground(p.x, p.y)        # (the ground never changes under a prop)
+        self.grid.setdefault((int(p.x) >> 2, int(p.y) >> 2), []).append(p)   # 4 m cells (see props_near)
         return p
 
     def remove_prop(self, p):
@@ -473,7 +495,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             self.fires.remove(p)
         p.dead = True
         self.props.remove(p)
-        self.grid[(int(p.x), int(p.y))].remove(p)
+        self.grid[(int(p.x) >> 2, int(p.y) >> 2)].remove(p)
 
     def populate(self):
         isl = self.island
@@ -585,13 +607,32 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
 
     # ------------------------------------------------------------------ queries
     def props_near(self, x, y, r):
+        """Props standing on the whole metres from int(x - r) to int(x + r) (and the same for y)."""
+        return self.props_in(int(x - r), int(x + r), int(y - r), int(y + r))
+
+    def props_in(self, x0, x1, y0, y1):
+        """Props whose whole-metre square lies in x0..x1, y0..y1 (inclusive). The grid keeps props in 4 m cells,
+        so even a big search looks at a few dozen cells instead of thousands; cells on the edge of the search are
+        trimmed so the answer is exactly what it would be with 1 m cells."""
         out = []
-        for i in range(int(x - r), int(x + r) + 1):
-            for j in range(int(y - r), int(y + r) + 1):
-                cell = self.grid.get((i, j))
+        get = self.grid.get
+        for i in range(x0 >> 2, (x1 >> 2) + 1):
+            edge_i = (i << 2) < x0 or (i << 2) + 3 > x1
+            for j in range(y0 >> 2, (y1 >> 2) + 1):
+                cell = get((i, j))
                 if cell:
-                    out.extend(cell)
+                    if edge_i or (j << 2) < y0 or (j << 2) + 3 > y1:
+                        out.extend(p for p in cell if x0 <= int(p.x) <= x1 and y0 <= int(p.y) <= y1)
+                    else:
+                        out.extend(cell)
         return out
+
+    def island_zmax(self):
+        """The island's highest ground (for working out how much of it a view can show)."""
+        isl = self.island
+        if getattr(isl, "_zmax", None) is None:
+            isl._zmax = float(isl.h.max())
+        return isl._zmax
 
     def blocked(self, x, y, r, ignore=None):
         for p in self.props_near(x, y, r + 1):
@@ -676,8 +717,9 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         cold, heat, smoke = cold * sev, heat * sev, smoke * sev
         drain = cold * 3.0 + heat * 2.5 + smoke * 1.5
         if drain > 0.05:
-            p.stamina = max(0.0, p.stamina - drain * dt)
-            p.hunger = max(0.0, p.hunger - cold * 0.04 * dt)          # shivering burns food
+            k = self.survival_k()
+            p.stamina = max(0.0, p.stamina - drain * k * dt)
+            p.hunger = max(0.0, p.hunger - cold * 0.04 * k * dt)      # shivering burns food
         if cold > 0.5:
             self.note("cold", "Brrr! The cold drains stamina. Fur clothes or a campfire will warm you.", (170, 200, 255))
         if heat > 0.6:
@@ -700,9 +742,14 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         """Hunger shrinks the stamina tank: full above 60% hunger, down to 40 when starving."""
         return 40.0 + 60.0 * min(1.0, self.player.hunger / 60.0) + (25.0 if self.blessed("mammoth") else 0.0)
 
+    def survival_k(self):
+        """Kids mode: tiredness, hunger and thirst build up at a tenth of the normal rate."""
+        return MODES.get(self.mode, 1.0)
+
     def spend(self, amount):
         """Effort: uses stamina and makes you hungrier."""
         p = self.player
+        amount *= self.survival_k()
         p.stamina = max(0.0, p.stamina - amount)
         p.hunger = max(0.0, p.hunger - amount * STAMINA_HUNGER)
         if p.stamina <= 0 and not p.exhausted:
@@ -877,13 +924,13 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                 ("fullscreen", "Fullscreen: %s" % ("On" if self.prefs["fullscreen"] else "Off")),
                 ("music", "Music: %s" % ("On" if self.prefs["music"] else "Off")),
                 ("sfx", "Sound effects: %s" % ("On" if self.prefs["sfx"] else "Off")),
-                ("controls", "Controls"), ("performance", "Performance"),
+                ("controls", "Controls"), ("hud", "HUD"), ("performance", "Performance"),
                 ("title", "Leave net game" if self.networked else "Quit to title"),
                 ("quit", "Quit game")]
 
     def menu_buttons(self):
         w = max([280] + [self.font.size(l)[0] + 40 for _, l in self.menu_items()])     # fit the longest label
-        return [pygame.Rect(WIDTH / 2 - w / 2, HEIGHT / 2 - 150 + i * 46, w, 38) for i in range(len(self.menu_items()))]
+        return [pygame.Rect(WIDTH / 2 - w / 2, HEIGHT / 2 - 162 + i * 42, w, 36) for i in range(len(self.menu_items()))]
 
     def menu_choose(self, i):
         what = self.menu_items()[i][0]
@@ -896,6 +943,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             self.toggle_fullscreen()
         elif what == "music":
             self.toggle_music()
+        elif what == "hud":
+            self.perf_ui = HudScreen(self.prefs, self.sfx)
         elif what == "performance":
             self.perf_ui = PerfScreen(self.prefs, self.sfx)
         elif what == "controls":
@@ -1045,7 +1094,19 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                     self.craft_pick = rc
 
     def rotate(self, delta):
-        self.cam.rotate(delta)
+        own = self.own_cam(self.player)
+        (own or self.cam).rotate(delta)                 # split screen: each player turns their own view
+
+    def own_cam(self, q):
+        """Split screen: this player's own camera (its turn); None while everyone shares the one screen."""
+        return getattr(q, "view_cam", None) if self.split_on else None
+
+    def north_cam(self):
+        """The shared camera turned to face north (maps while each split view has its own turn)."""
+        cam = copy.copy(self.cam)
+        cam.step, cam.angle, cam.target, cam.turn_t = 0, 0.0, 0.0, 1.0
+        cam._update_trig()
+        return cam
 
     def do(self, cmd, *args):
         """A player command: run it here, or (as a net guest) send it to the host to run."""
@@ -1939,6 +2000,11 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         if sid == "smilodon" and charge:
             p.stun_t = 0.8
             self.say("Pounced!", RED)
+        if sid == "ankylo":
+            p.stun_t = max(p.stun_t, 0.7)
+            self.note("tailclub", "Clubbed by the tail! Keep away from an ankylosaur's back end.", RED)
+        if sid == "stego":
+            self.note("tailspike", "Tail spikes! A stegosaurus fights with its tail - stay out of its swing.", RED)
         if sid == "megalania":
             p.poison_t = 6.0
             self.note("venom", "Venomous bite! Your health drains for a while.", RED)
@@ -2012,6 +2078,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         qr = SIZE_RANK.get(prey.sp.size, 2) - (1 if prey.calf else 0)
         if prey.sp.armoured and pr < 4:
             return False
+        if pred.sp.id in APEX and pr == 4 and not prey.sp.carnivore:
+            return True                                     # the T rex takes on anything that eats plants
         pack = pred.sp.id in PACK_HUNTERS and sum(1 for m in pred.herd if not m.dead) >= 2
         return qr < pr or (pack and qr <= pr + 1)          # packs take on something a size bigger
 
@@ -2040,18 +2108,30 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             ang = math.atan2(vic.y - att.y, vic.x - att.x)
             vic.move(self, math.cos(ang) * 5, math.sin(ang) * 5, 0.1)
         if vic.health > 0:
-            brave = (vic.sp.carnivore or vic.sp.aggression >= 3) and not vic.calf
+            rally = vic.sp.id in RALLY and att.sp.carnivore
+            brave = (vic.sp.carnivore or vic.sp.aggression >= 3 or rally) and not vic.calf
             if brave:
                 vic.foe, vic.foe_t = att, 8.0
             else:
                 vic.threat, vic.threat_t, vic.fleeing = att, 4.0, True
-            for m in vic.herd:
+            kin = list(vic.herd)
+            if rally:                                           # ...and any of its kind close by join in
+                kin += [m for m in self.animals if m.sp is vic.sp and m not in kin and
+                        abs(m.x - vic.x) < 16 and abs(m.y - vic.y) < 16]
+            for m in kin:
                 if m is vic or m.dead:
                     continue
-                if vic.sp.id in DEFEND_HERD and not m.calf:
+                if (vic.sp.id in DEFEND_HERD or rally) and not m.calf:
                     m.foe, m.foe_t = att, 10.0                  # the herd rallies
+                    m.fleeing, m.eating = False, 0.0
                 elif not m.sp.carnivore:
                     m.threat, m.threat_t, m.fleeing = att, 4.0, True
+            if rally and not getattr(att, "mobbed_said", False) and sum(1 for m in kin if m.foe is att) >= 2:
+                att.mobbed_said = True                          # (said once per predator)
+                for q in self.players:
+                    if not q.dead and math.hypot(q.x - vic.x, q.y - vic.y) < 30:
+                        with self.as_player(q):
+                            self.say("The %s herd gangs up on the %s!" % (vic.sp.name, att.sp.name), (230, 170, 120))
             return
         # the kill
         vic.dead = True
@@ -2558,7 +2638,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         p.hunger = min(100, p.hunger + info["food"] * glut)
         p.thirst = min(100.0, p.thirst + {"Red Fruit": 10, "Red Berry": 3, "Coconut": 30, "Banana": 3}.get(food, 0))   # juicy
         if food in LURE_MEAT:
-            p.thirst = max(0.0, p.thirst - 5)       # salty, chewy meat: makes you a little thirstier
+            p.thirst = max(0.0, p.thirst - 5 * self.survival_k())    # salty, chewy meat: makes you a little thirstier
         if food == "Banana":
             self.note("peel", "Keep the peel! Hold a Banana as your weapon and throw (%s) to toss a peel - beasts slip on it."
                       % ("B" if self.pad.active else "R"))
@@ -2807,6 +2887,9 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.fade_t = max(0.0, self.fade_t - dt)
         self.intro_t = max(0.0, self.intro_t - dt)
         self.cam.update(dt)
+        for q in self.local_players:
+            if getattr(q, "view_cam", None) is not None:
+                q.view_cam.update(dt)
         for q in self.players:
             q.hurt_t = max(0.0, q.hurt_t - dt)
             for k in q.slot_flash:
@@ -2869,12 +2952,12 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.update_spike_walls(dt)
         self.separate_animals()
         self.update_spits(dt)
-        self.sprites.pump(4)
+        self.sprites.pump(6, 3.0)                                   # (time-limited: never stalls a frame)
         self.animal_timer -= dt
         if self.animal_timer <= 0:
             self.animal_timer = 3.0
             self.maintain_animals()
-            self.sprites.evict()
+            self.sprites.evict(keep={a.sp.asset for a in self.animals})   # keep the island's own beasts loaded
         self.shake = max(0.0, self.shake - dt)
         self.follow_camera(dt)
         if self.host is not None:
@@ -2899,7 +2982,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             run = True                                            # running is automatic (stamina permitting)
             if ix or iy:
                 push = min(1.0, math.hypot(ix, iy))               # keyboard: all the way; stick: how far it's pushed
-                wx, wy = self.cam.screen_dir_to_world(ix, iy)
+                wx, wy = (self.own_cam(q) or self.cam).screen_dir_to_world(ix, iy)
                 n = math.hypot(wx, wy)
                 q.inp = (wx / n * push, wy / n * push, run)
             else:
@@ -2914,6 +2997,9 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         y = sum(q.y for q in group) / len(group)
         cz = self.cam.fz + (self.island.ground(x, y) - self.cam.fz) * min(1, dt * 4)
         self.cam.focus(x, y, cz)
+        for q in self.local_players:                    # each player's own view height, for split screen
+            g = self.island.ground(q.x, q.y)
+            q.view_fz = getattr(q, "view_fz", g) + (g - getattr(q, "view_fz", g)) * min(1, dt * 4)
 
     def update_player(self, dt):
         """One player's turn: moving, effort, hunger, weather, picking things up, status effects."""
@@ -2924,6 +3010,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                 self.respawn(p)
             return
         mx, my, want_run = p.inp
+        if p.equipped == "Meat Bait" and not self.bait_meat():
+            p.equipped = None           # the last meat went (thrown, tossed, eaten, dropped, cooked, rotted away...)
         if self.update_ragdoll(p, dt):
             mx = my = 0.0
             want_run = False
@@ -2970,7 +3058,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             ox, oy = p.x, p.y
             p.facing = math.atan2(my, mx)
             p.move(self, mx * sp, my * sp, dt)
-            if p.local and len(self.local_players) > 1:     # local co-op: stay on one screen together
+            if p.local and len(self.local_players) > 1 and self.prefs.get("split", "auto") == "off":   # one screen: stay together
                 for q in self.local_players:
                     if q is not p and not q.dead and math.hypot(p.x - q.x, p.y - q.y) > LEASH:
                         if math.hypot(p.x - q.x, p.y - q.y) > math.hypot(ox - q.x, oy - q.y):
@@ -3000,7 +3088,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
 
         # survival
         p.hunger = max(0.0, p.hunger - dt * (0.32 if moving else 0.24) * self.diff["hunger"] *
-                       (1.3 if p.trait == "Glutton" else 1.0))
+                       (1.3 if p.trait == "Glutton" else 1.0) * self.survival_k())
         self.update_survival_extras(dt, moving)
         starve = self.hunger_damage()
         if starve:
@@ -3008,7 +3096,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                 p.health = max(1.0, p.health - dt * starve)
                 self.blame("starvation")
             else:                                    # ...and then there's no strength left: stamina drains away
-                p.stamina = max(0.0, p.stamina - STARVE_DRAIN * dt)
+                p.stamina = max(0.0, p.stamina - STARVE_DRAIN * self.survival_k() * dt)
                 if p.stamina <= 0 and not p.exhausted:
                     p.exhausted = True
                 self.note("weak", "%s is too weak from hunger to run or fight. Eat something!" % p.name, RED)
@@ -3068,22 +3156,139 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
 
     def _draw(self):
         real = self.screen
-        cam = self.cam
-        if (cam.w, cam.h) != (WIDTH, HEIGHT):                       # a lower render scale: draw the world small...
+        views = self.split_views = self.split_layout()
+        self.island.max_chunks = 70 if views is None else 150
+        self.scale_time = 0.0
+        t0 = time.perf_counter()
+        if views is None:
+            self.draw_view(real, self.cam)
+        else:
+            for i, (q, rect) in enumerate(views):
+                with self.as_player(q):
+                    self.draw_view(real.subsurface(rect), self.view_camera(q, rect), i)
+            self.draw_split_extras(views)
+        t1 = time.perf_counter()
+        self.draw_overlays()
+        self.draw_times = (t1 - t0 - self.scale_time, self.scale_time, time.perf_counter() - t1)   # (for --profile)
+
+    FX_STATE = ("sparkles", "drops_fx", "puffs", "_tint", "world_surf")
+
+    def draw_view(self, target, cam, key=None):
+        """Draw the world through cam onto target (the screen, or one split-screen view of it). At a lower render
+        scale the world is drawn small and stretched to fit in one pass. key: which split view (its own effects)."""
+        real, main_cam = self.screen, self.cam
+        saved = None
+        if key is not None:                             # this view's own particles and surfaces
+            saved = {a: getattr(self, a, None) for a in self.FX_STATE}
+            mine = self.view_fx.setdefault(key, {"sparkles": [], "drops_fx": [], "puffs": [], "_tint": None,
+                                                 "world_surf": None})
+            for a, v in mine.items():
+                setattr(self, a, v)
+        self.cam = cam
+        small = (cam.w, cam.h) != target.get_size()
+        if small:
             if self.world_surf is None or self.world_surf.get_size() != (cam.w, cam.h):
                 self.world_surf = pygame.Surface((cam.w, cam.h)).convert()
             self.screen = self.world_surf
-        t0 = time.perf_counter()
+        else:
+            self.screen = target
         try:
             self.draw_world()
         finally:
-            self.screen = real
-        t1 = time.perf_counter()
-        if (cam.w, cam.h) != (WIDTH, HEIGHT):
-            pygame.transform.scale(self.world_surf, (WIDTH, HEIGHT), real)     # ...and stretch it in one pass
-        t2 = time.perf_counter()
-        self.draw_overlays()
-        self.draw_times = (t1 - t0, t2 - t1, time.perf_counter() - t2)       # (for --profile)
+            self.screen, self.cam = real, main_cam
+            if small:
+                t = time.perf_counter()
+                pygame.transform.scale(self.world_surf, target.get_size(), target)
+                self.scale_time += time.perf_counter() - t
+            if key is not None:
+                self.view_fx[key] = {a: getattr(self, a, None) for a in self.FX_STATE}
+                for a, v in saved.items():
+                    setattr(self, a, v)
+
+    def view_camera(self, q, rect):
+        """A camera for one split-screen view: the shared camera's turn, centred on player q, sized to the view."""
+        cam = copy.copy(self.cam)
+        own = self.own_cam(q)
+        if own is not None:                             # this player's own turn
+            cam.step, cam.angle, cam.target = own.step, own.angle, own.target
+            cam.turn_from, cam.turn_t = own.turn_from, own.turn_t
+            cam._update_trig()
+        k = self.render_scale()
+        cam.w, cam.h = round(rect.w * k), round(rect.h * k)
+        fx, fy = q.x, q.y
+        if rect.h < HEIGHT * 0.75:                      # a quarter view: the card sits in its outer corner, so the
+            side = 1 if rect.x == 0 else -1             # player stands off-centre, toward the middle of the screen
+            dx, dy = cam.unrot(-side * rect.w * 0.12 * k / cam.ppu, 0)
+            fx, fy = fx + dx, fy + dy
+        cam.focus(fx, fy, getattr(q, "view_fz", self.island.ground(q.x, q.y)))
+        return cam
+
+    SPLIT_AT = (WIDTH / 2 - 150, HEIGHT / 2 - 110)      # split when someone is this far (px) from the shared centre
+
+    def split_layout(self):
+        """Split screen: [(player, Rect)] when local players are too far apart for one screen, else None."""
+        locs = self.local_players
+        if len(locs) < 2 or self.prefs.get("split", "auto") == "off" or self.state != "play":
+            self.split_on = False
+            return None
+        live = [q for q in locs if not q.dead] or locs
+        cx, cy = self.cam.w / 2, self.cam.h / 2
+        k = self.render_scale()
+        far = 0.0
+        for q in live:
+            sx, sy = self.cam.to_screen(q.x, q.y, self.island.ground(q.x, q.y))
+            far = max(far, abs(sx - cx) / k / self.SPLIT_AT[0], abs(sy - cy) / k / self.SPLIT_AT[1])
+        was = self.split_on
+        if far > 1.0:
+            self.split_on = True
+        elif far < 0.7:                                  # (back together: merge, with some slack so it doesn't flicker)
+            self.split_on = False
+        if self.split_on and not was:                    # splitting: everyone starts from the shared view's turn
+            for q in locs:
+                q.view_cam = copy.copy(self.cam)
+        elif was and not self.split_on:                  # merging: the shared view takes player 1's turn
+            own = getattr(locs[0], "view_cam", None)
+            if own is not None:
+                for a in ("step", "angle", "target", "turn_from", "turn_t"):
+                    setattr(self.cam, a, getattr(own, a))
+                self.cam._update_trig()
+            for q in locs:
+                q.view_cam = None
+        if not self.split_on:
+            return None
+        if len(locs) == 2:
+            rects = [pygame.Rect(0, 0, WIDTH // 2, HEIGHT), pygame.Rect(WIDTH // 2, 0, WIDTH - WIDTH // 2, HEIGHT)]
+        else:
+            hw, hh = WIDTH // 2, HEIGHT // 2
+            rects = [pygame.Rect(0, 0, hw, hh), pygame.Rect(hw, 0, WIDTH - hw, hh),
+                     pygame.Rect(0, hh, hw, HEIGHT - hh), pygame.Rect(hw, hh, WIDTH - hw, HEIGHT - hh)]
+        return list(zip(locs, rects))
+
+    def draw_split_extras(self, views):
+        """Split screen: the island map in a spare quarter (3 players), and the lines between the views."""
+        scr = self.screen
+        if len(views) == 3:
+            r = pygame.Rect(WIDTH // 2, HEIGHT // 2, WIDTH - WIDTH // 2, HEIGHT - HEIGHT // 2)
+            scr.fill((22, 32, 48), r)
+            size = min(r.w, r.h) - 40
+            key = (self.island, size)
+            if getattr(self, "_big_map", (None,))[0] != key:
+                self._big_map = (key, self.island.minimap(size))     # (north up: each view has its own turn)
+            mm = self._big_map[1]
+            scr.blit(mm, mm.get_rect(center=r.center))
+            kk = size / MAP
+            for q in self.players:
+                if q.dead:
+                    continue
+                rx, ry = q.x - MAP / 2, q.y - MAP / 2
+                pos = (r.centerx + rx * kk, r.centery + ry * kk)
+                pygame.draw.circle(scr, (255, 255, 255), pos, 6)
+                pygame.draw.circle(scr, PLAYER_COLORS[q.slot % 4], pos, 4)
+            self.text("The tribe", (r.centerx, r.y + 14), self.font, GOLD, center=True)
+        for q, r in views:                              # dark seams between the views
+            pygame.draw.rect(scr, (14, 10, 8), r, 2)
+
+
 
     def draw_world(self):
         """Everything in the world, on self.screen (the screen, or the smaller world surface)."""
@@ -3100,17 +3305,40 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.draw_fish()
         self.draw_flood()
 
-        # gather what's on screen
-        ents = [e for e in self.props_near(p.x, p.y, 24)]
-        ents += [e for e in self.pickups if abs(e.x - p.x) < 24 and abs(e.y - p.y) < 24]
-        ents += [e for e in self.animals if abs(e.x - p.x) < 32 and abs(e.y - p.y) < 32]
+        # gather what's on screen: props and pickups from just the patch of ground this view can show (sized to
+        # the view, so a quarter view gathers far less), with a cheap camera-space test before the exact one
+        cx, cy = cam.fx, cam.fy                         # round the camera, not this player (who may be down far away)
+        k = self.render_scale()
+        mx, mt, mb = 300 * k, 200 * k, 450 * k           # room for the widest / tallest sprites past the edges
+        ppu, pys = cam.ppu, cam.ppu * SIN_E
+        zmax = self.island_zmax()
+        rx0, rx1 = (-cam.w / 2 - mx) / ppu, (cam.w / 2 + mx) / ppu
+        ry0 = (-cam.h / 2 - mt) / pys - max(0.0, cam.fz) * COS_E / SIN_E    # (low ground far off shows lower down)
+        ry1 = (cam.h / 2 + mb) / pys + max(0.0, zmax - cam.fz) * COS_E / SIN_E   # (high ground near shows higher up)
+        corners = [cam.unrot(a, b) for a in (rx0, rx1) for b in (ry0, ry1)]
+        wx0 = cx + min(c[0] for c in corners); wx1 = cx + max(c[0] for c in corners)
+        wy0 = cy + min(c[1] for c in corners); wy1 = cy + max(c[1] for c in corners)
+        c_, s_ = cam.c, cam.s
+        ground = self.island.ground
+        to_screen = cam.to_screen
+        vis = []
+        sx0, sx1, sy0, sy1 = -mx, cam.w + mx, -mt, cam.h + mb
+        cand = self.props_in(int(wx0), int(wx1), int(wy0), int(wy1))
+        cand += [e for e in self.pickups if wx0 <= e.x <= wx1 and wy0 <= e.y <= wy1]
+        for e in cand:
+            dx, dy = e.x - cx, e.y - cy
+            rx, ry = dx * c_ - dy * s_, dx * s_ + dy * c_
+            if rx0 <= rx <= rx1 and ry0 <= ry <= ry1:
+                sx, sy = to_screen(e.x, e.y, e.gz if e.__class__ is Prop else ground(e.x, e.y))
+                if sx0 < sx < sx1 and sy0 < sy < sy1:
+                    vis.append((e.x * s_ + e.y * c_, sx, sy, e))
+        ents = [e for e in self.animals if abs(e.x - cx) < 32 and abs(e.y - cy) < 32]    # (flyers: keep it generous)
         ents += [e for e in self.projectiles if e.delay <= 0]
         ents += [q for q in self.players if not q.dead]
-        vis = []
         for e in ents:
-            z = self.island.ground(e.x, e.y)
-            sx, sy = cam.to_screen(e.x, e.y, z)
-            if -400 < sx < self.cam.w + 400 and -100 < sy < self.cam.h + 600:
+            z = ground(e.x, e.y)
+            sx, sy = to_screen(e.x, e.y, z)
+            if -400 < sx < cam.w + 400 and -100 < sy < cam.h + 600:
                 d = cam.depth(e.x, e.y)
                 if isinstance(e, Player) and self.ride_lift(e):
                     d += 0.05                                       # the rider draws over the mount
@@ -3182,21 +3410,28 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
     def draw_overlays(self):
         """Full-size, over the world: the hurt flash, fades, the HUD and menus."""
         scr = self.screen
-        hurt = max([q.hurt_t for q in self.local_players] + [0])
-        if hurt > 0:
-            v = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-            v.fill((180, 0, 0, int(110 * hurt / 0.35)))
-            scr.blit(v, (0, 0))
+        if self.split_views:                            # split screen: only the hurt player's view flashes
+            for q, r in self.split_views:
+                if q.hurt_t > 0:
+                    v = pygame.Surface(r.size, pygame.SRCALPHA)
+                    v.fill((180, 0, 0, int(110 * q.hurt_t / 0.35)))
+                    scr.blit(v, r)
+        else:
+            hurt = max([q.hurt_t for q in self.local_players] + [0])
+            if hurt > 0:
+                v = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
+                v.fill((180, 0, 0, int(110 * hurt / 0.35)))
+                scr.blit(v, (0, 0))
         if self.fade_img is not None and self.fade_t > 0:
             self.fade_img.set_alpha(int(255 * min(1, self.fade_t / 0.25)))
             scr.blit(self.fade_img, (0, 0))
         self.draw_hud()
         self.draw_feature_alerts()
-        crafter = next((q for q in self.local_players if q.crafting), None)
-        if crafter is not None:
-            with self.as_player(crafter):
+        crafters = [q for q in self.local_players if q.crafting]
+        for q in crafters:                                   # everyone's menu at once, each in their own space
+            with self.as_player(q):
                 self.draw_craft()
-        elif self.state in ("dead", "won"):
+        if not crafters and self.state in ("dead", "won"):
             self.draw_end()
         if self.prefs.get("show_fps"):
             self.text("%d fps" % round(self.fps_now), (WIDTH / 2, 30 if self.networked else 10), self.small,
@@ -3314,18 +3549,18 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.drops_fx = keep
         # the volcano smokes (and on Volcano Isle, so does all the lava around you)
         v = self.island.features.get("volcano")
-        p = self.player
-        if v and abs(v[0] - p.x) < 70 and abs(v[1] - p.y) < 70:
+        px, py = self.cam.fx, self.cam.fy               # (smoke near what's on screen)
+        if v and abs(v[0] - px) < 70 and abs(v[1] - py) < 70:
             if random.random() < (0.6 if self.quirk == "volcano" else 0.25):
                 k = 2.5 if self.quirk == "volcano" else 1.0
                 self.puffs.append([v[0] + random.uniform(-k, k), v[1] + random.uniform(-k, k),
                                    self.island.ground(v[0], v[1]) + 1, 0.8 * k ** 0.5, 0.0])
         for f in self.fires:                               # smelter chimneys smoke
-            if f.kind == "smelter" and abs(f.x - p.x) < 40 and abs(f.y - p.y) < 40 and random.random() < 0.3:
+            if f.kind == "smelter" and abs(f.x - px) < 40 and abs(f.y - py) < 40 and random.random() < 0.3:
                 self.puffs.append([f.x + random.uniform(-0.1, 0.1), f.y + random.uniform(-0.1, 0.1),
                                    self.island.ground(f.x, f.y) + 2.4, 0.3, 3.0])
         if self.quirk == "volcano":
-            lava = self.lava_near(p.x, p.y, 34)
+            lava = self.lava_near(px, py, 34)
             if lava and random.random() < (0.3 if self.light_fx() else 0.8):
                 i, j = lava[random.randrange(len(lava))]
                 x, y = i + random.random(), j + random.random()
@@ -3337,7 +3572,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                 pf[0] += 0.5 * dt
                 pf[3] += 0.35 * dt
                 pf[4] += dt
-                if pf[4] < 9 and abs(pf[0] - p.x) < 80 and abs(pf[1] - p.y) < 80:
+                if pf[4] < 9 and abs(pf[0] - px) < 80 and abs(pf[1] - py) < 80:
                     alive.append(pf)
                     sx, sy = self.cam.to_screen(pf[0], pf[1], pf[2])
                     r = int(pf[3] * self.cam.ppu * 0.5)
@@ -3637,24 +3872,31 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             if kind == "cold":
                 pygame.draw.circle(scr, (120, 170, 255), (x, y), 4)
 
+    def weather_lines(self):
+        """This player's weather effects (and feature notes) as (text, colour) lines."""
+        e = self.expo
+        k = self.survival_k()                       # (kids mode drains a tenth as fast)
+        lines = []
+        if e["fire"]:
+            lines.append(("Warm by the fire", (255, 190, 110)))
+        elif e["cold"] > 0.05:
+            lines.append(("Cold  -%.1f stamina/s" % (e["cold"] * 3 * k) + ("  (fur %d%%)" % (e["warmth"] * 100) if e["warmth"] else ""),
+                          (170, 200, 255)))
+        if e["heat"] > 0.05:
+            lines.append(("Hot  -%.1f stamina/s" % (e["heat"] * 2.5 * k) + ("  (shade)" if e["shade"] else ""), (255, 170, 100)))
+        if e["smoke"] > 0.05:
+            lines.append(("Smoke  -%.1f stamina/s" % (e["smoke"] * 1.5 * k), (190, 180, 170)))
+        if e["wet"] > 0.1:
+            lines.append(("Wet %d%%" % (e["wet"] * 100) + ("  (sheltered)" if e["shelter"] else ""), (130, 180, 240)))
+        lines += self.feature_hud_lines()
+        return lines
+
     def draw_weather_panel(self, x=WIDTH - 262, y=192):
         e = self.expo
         if not e:
             return
         w = 250
-        lines = []
-        if e["fire"]:
-            lines.append(("Warm by the fire", (255, 190, 110)))
-        elif e["cold"] > 0.05:
-            lines.append(("Cold  -%.1f stamina/s" % (e["cold"] * 3) + ("  (fur %d%%)" % (e["warmth"] * 100) if e["warmth"] else ""),
-                          (170, 200, 255)))
-        if e["heat"] > 0.05:
-            lines.append(("Hot  -%.1f stamina/s" % (e["heat"] * 2.5) + ("  (shade)" if e["shade"] else ""), (255, 170, 100)))
-        if e["smoke"] > 0.05:
-            lines.append(("Smoke  -%.1f stamina/s" % (e["smoke"] * 1.5), (190, 180, 170)))
-        if e["wet"] > 0.1:
-            lines.append(("Wet %d%%" % (e["wet"] * 100) + ("  (sheltered)" if e["shelter"] else ""), (130, 180, 240)))
-        lines += self.feature_hud_lines()
+        lines = self.weather_lines()
         h = 34 + 18 * len(lines)
         panel = pygame.Surface((w, h), pygame.SRCALPHA)
         panel.fill((*PANEL, 200))
@@ -3717,17 +3959,24 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
     def draw_hud(self):
         scr = self.screen
         locs = self.local_players
-        guide_top = self.draw_guide()
+        guide_top = self.draw_guide() if self.prefs.get("hud_guide", True) else HEIGHT
+        compact = self.compact_hud()
         for idx, q in enumerate(locs):
             with self.as_player(q):
-                self.draw_player_hud(idx, len(locs), guide_top)
+                if compact:
+                    self.draw_player_card(idx, len(locs), guide_top)
+                else:
+                    self.draw_player_hud(idx, len(locs), guide_top)
 
-        # minimap, rotated with the camera; every tribe member is a dot
+        # minimap, rotated with the camera (north up in split screen); every tribe member is a dot
+        shared_cam = self.cam
+        if self.split_views:
+            self.cam = self.north_cam()
         if self.cam.turning:
             mm = pygame.transform.rotate(self.minimaps[0], -math.degrees(self.cam.angle))
         else:
             mm = self.minimaps[self.cam.step]
-        cx, cy = WIDTH - 100, 100
+        cx, cy = (WIDTH / 2, 120 if self.networked else 100) if compact else (WIDTH - 100, 100)
         clip = pygame.Surface((170, 170), pygame.SRCALPHA)
         clip.blit(mm, (85 - mm.get_width() / 2, 85 - mm.get_height() / 2))
         circle = pygame.Surface((170, 170), pygame.SRCALPHA)
@@ -3752,9 +4001,20 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             rx, ry = self.cam.rot(q.x - MAP / 2, q.y - MAP / 2)
             pygame.draw.circle(scr, (255, 255, 255), (cx + rx * k, cy + ry * k), 4)
             pygame.draw.circle(scr, RED if len(self.players) == 1 else PLAYER_COLORS[q.slot % 4], (cx + rx * k, cy + ry * k), 3)
+        self.cam = shared_cam
         if self.host is not None or self.client is not None:
             net = self.host or self.client
             self.text(net.status_line(self), (WIDTH / 2, 10), self.small, GREY, center=True)
+        self.boss_y = 34
+        if compact:                                    # what everyone shares, under the map
+            night = self.is_night()
+            y = cy + 90
+            self.text("Island %d  Day %d%s" % (self.level, self.day(), "  -  Kids mode" if self.mode == "kids" else ""), (cx, y), self.small,
+                      (170, 190, 255) if night else GOLD, center=True, plate=True)
+            if self.quirk:
+                y += 22
+                self.text(QUIRKS[self.quirk][0], (cx, y), self.small, (230, 170, 120), center=True, plate=True)
+            self.boss_y = y + 22
         if locs:
             with self.as_player(locs[0]):
                 self.draw_boss_bar()
@@ -3768,6 +4028,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                      self.big, WHITE, 10),
                     ((QUIRKS[self.quirk][0] + ": " + QUIRKS[self.quirk][1]) if self.quirk else
                      "Gather, craft, survive the beasts... and build a Wooden Raft to escape.", self.font, WHITE, 14)]
+            if self.mode == "kids":
+                rows.append(("Kids mode: tiredness, hunger and thirst build up ten times slower.", self.font, GREEN, 10))
             for q in locs:                                  # each caveman's personality on its own line
                 if q.trait:
                     rows.append(("%s the %s: %s" % (q.name, q.trait, TRAITS.get(q.trait, "")), self.font, (240, 215, 150), 4))
@@ -3801,6 +4063,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             self.text(QUIRKS[self.quirk][0], (sx + 138, sy + 27), self.small, (230, 170, 120))
         if p.trait:
             self.text(p.trait, (sx + 12, sy + 31), self.small, GREY)
+        if self.mode == "kids":
+            self.text("Kids mode", (sx + 18 + (self.small.size(p.trait)[0] if p.trait else 0), sy + 31), self.small, GREEN)
         self.health_bar(sx + 12, sy + 48, 225)
         self.stamina_bar(sx + 12, sy + 70, 225)
         starve = self.hunger_damage()
@@ -3844,7 +4108,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             left, right_edge = 346, WIDTH / 2 - 4
         else:
             left, right_edge = WIDTH / 2 + 4, WIDTH - 346
-        if items:
+        if items and self.prefs.get("hud_items", True):
             size = max(18, min(46, int((right_edge - left - 8) / len(items)) - 4))
             w = len(items) * (size + 4) + 8
             x0 = (left + right_edge) / 2 - w / 2
@@ -3877,18 +4141,128 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             self.text("%s is down - back in %d" % (p.name, max(0, p.respawn_t) + 1), (mx_, HEIGHT * 0.45), self.big, RED, center=True,
                       plate=True)
 
+    def compact_hud(self):
+        return self.prefs.get("hud_compact") == "always" or len(self.local_players) >= 3 or bool(self.split_views)
+
+    CARD_W = 300
+
+    def draw_player_card(self, idx, n, guide_top):
+        """The compact HUD: one small card per player, in their own corner (1 and 2 at the top, 3 and 4 below)."""
+        scr = self.screen
+        p = self.player
+        w = self.CARD_W
+        right, bottom = idx % 2 == 1, idx >= 2
+        torch = p.torch_time > 0 or p.count("Torch")
+        lines = self.weather_lines()[:2] if self.expo else []
+        h = 128 + (20 if torch else 0) + 17 * len(lines)
+        x = WIDTH - 12 - w if right else 12
+        y = guide_top - 8 - h if bottom else 12
+        panel = pygame.Surface((w, h), pygame.SRCALPHA)
+        panel.fill((*PANEL, 205))
+        scr.blit(panel, (x, y))
+        col = PLAYER_COLORS[p.slot % 4] if n > 1 else GOLD
+        self.text(p.name.upper(), (x + 12, y + 4), self.font, col)
+        if p.trait:
+            self.text(p.trait, (x + 18 + self.font.size(p.name.upper())[0], y + 9), self.small, GREY)
+        if self.expo:                                   # the weather where this player stands
+            label = WEATHER_LABEL[self.expo["weather"]]
+            lw = self.small.size(label)[0]
+            self.text(label, (x + w - 12 - lw, y + 9), self.small, WHITE)
+            self.weather_icon(self.expo["weather"], x + w - 26 - lw, y + 17)
+        bw = w - 24
+        self.health_bar(x + 12, y + 32, bw)
+        self.stamina_bar(x + 12, y + 52, bw)
+        half = (bw - 6) // 2
+        starve = self.hunger_damage()
+        self.bar(x + 12, y + 72, half, p.hunger / 100, (214, 140, 50) if not starve else (200, 90, 40),
+                 "Hunger %d" % p.hunger + (" -%d/s" % starve if starve else ""))
+        if starve and int(self.time * 3) % 2:
+            pygame.draw.rect(scr, RED, (x + 12, y + 72, half, 16), 2, border_radius=4)
+        thirst = getattr(p, "thirst", 100.0)
+        self.bar(x + 18 + half, y + 72, half, thirst / 100, (80, 150, 230) if thirst > 20 else (200, 90, 40),
+                 "Thirst %d" % thirst)
+        if thirst <= 0 and int(self.time * 3) % 2:
+            pygame.draw.rect(scr, RED, (x + 18 + half, y + 72, half, 16), 2, border_radius=4)
+        # what's in hand and the chosen food, side by side
+        food = p.food if self.food_ok(p.food) else None
+        for k, (item, flash, edge) in enumerate(((p.equipped, self.slot_flash["weapon"], GOLD),
+                                                 (food, self.slot_flash["food"], GREEN))):
+            bx = x + 12 + k * (half + 6)
+            box = pygame.Rect(bx, y + 94, 30, 30)
+            pygame.draw.rect(scr, (130, 102, 48) if flash else (70, 56, 40), box, border_radius=5)
+            pygame.draw.rect(scr, edge if item else (100, 86, 66), box, 2, border_radius=5)
+            if item:
+                ic = self.sprites.icon(ITEMS[item]["sprite"], 24)
+                scr.blit(ic, ic.get_rect(center=box.center))
+                name = item
+                cnt = p.count(item)
+                if item == "Torch" and p.torch_time > 0:
+                    cnt += 1
+            else:
+                name, cnt = ("Bare fists" if k == 0 else "No food"), 0
+            tw = half - 38
+            while self.small.size(name)[0] > tw and len(name) > 4:
+                name = name[:-2].rstrip() + "."
+            self.text(name, (bx + 36, y + 95), self.small, WHITE if item else GREY)
+            if cnt:
+                self.text("x%d" % cnt, (bx + 36, y + 110), self.small, (200, 190, 170))
+        yy = y + 130
+        if torch:
+            lit = self.torch_lit() if self.client is None else getattr(p, "net_torch", False)
+            label = ("Torch %d:%02d%s" % (p.torch_time // 60, p.torch_time % 60, "  lit" if lit else "")
+                     if p.torch_time > 0 else "Torch x%d - lights at dusk" % p.count("Torch"))
+            self.bar(x + 12, yy, bw, p.torch_time / TORCH_BURN, (255, 160, 40) if lit else (150, 110, 60), label)
+            yy += 20
+        for t, c in lines:
+            self.text(t, (x + 12, yy - 2), self.small, c)
+            yy += 17
+        # this player's messages beside their card (alone, they stay at the bottom middle as usual)
+        msgs = list(reversed(p.messages)) if self.state == "play" else []
+        if n == 1:
+            mx_, my, step = WIDTH / 2, guide_top - 30, -28
+        else:
+            mx_ = x + w / 2
+            my, step = (y - 20, -28) if bottom else (y + h + 18, 28)
+        lo, hi = (0, WIDTH) if n == 1 else ((WIDTH // 2, WIDTH) if right else (0, WIDTH // 2))
+        room = hi - lo - 40                             # keep each line inside this player's half of the screen
+        for text, t, color in msgs:
+            parts = [text]
+            if self.small.size(text)[0] > room:         # too long: break it in two at a space near the middle
+                cut = [i for i, ch in enumerate(text) if ch == " "]
+                if cut:
+                    c = min(cut, key=lambda i: abs(i - len(text) / 2))
+                    parts = [text[:c], text[c + 1:]]
+            if step < 0:
+                parts.reverse()
+            for j, line in enumerate(parts):
+                half_w = self.small.size(line)[0] / 2 + 14
+                cx = max(lo + half_w + 4, min(hi - half_w - 4, mx_))
+                self.text(line, (cx, my), self.small, color, center=True, plate=True)
+                my += step * 0.85 if j < len(parts) - 1 else step
+        if p.dead and self.state == "play":
+            qx = WIDTH * (0.75 if right else 0.25) if n > 1 else WIDTH / 2
+            qy = HEIGHT * (0.58 if bottom else 0.42)
+            self.text("%s is down - back in %d" % (p.name, max(0, p.respawn_t) + 1), (qx, qy), self.big, RED,
+                      center=True, plate=True)
+
     def draw_craft(self):
         scr = self.screen
         p = self.player
-        y0, rh = 34, 36
+        rh = 36
         locs = self.local_players
-        if len(locs) > 1:                               # co-op: the menu opens on the crafting player's half
-            w = WIDTH // 2 - 12
-            x0 = 6 if locs.index(p) == 0 else WIDTH - w - 6
+        idx = locs.index(p) if p in locs else 0
+        if len(locs) > 2:                               # 3-4 players: each menu gets that player's quarter
+            w, h = WIDTH // 2 - 9, (HEIGHT - 30) // 2 - 9
+            x0 = 6 if idx % 2 == 0 else WIDTH - w - 6
+            y0 = 6 if idx < 2 else HEIGHT - 30 - h - 3
+        elif len(locs) > 1:                             # co-op: the menu opens on the crafting player's half
+            w, y0 = WIDTH // 2 - 12, 34
+            x0 = 6 if idx % 2 == 0 else WIDTH - w - 6
+            h = HEIGHT - y0 - 40
         else:
-            x0 = 280
+            x0, y0 = 280, 34
             w = WIDTH - 2 * x0
-        h = HEIGHT - y0 - 40                            # fills the screen; long lists scroll
+            h = HEIGHT - y0 - 40                        # fills the screen; long lists scroll
         panel = pygame.Surface((w, h), pygame.SRCALPHA)
         panel.fill((*PANEL, 238))
         scr.blit(panel, (x0, y0))
@@ -3901,7 +4275,9 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                   self.font, GREEN if ready_all else GREY)
 
         # category tabs: shrink to the small font if they don't fit, and wrap onto more rows if still too wide
-        self.craft_hit = {"tabs": [], "rows": []}
+        hits = {"tabs": [], "rows": []}                 # clickable spots (only player 1's menu has the mouse)
+        if p.pad_slot == 0:
+            self.craft_hit = hits
         cats = self.craft_categories()
         ready = [sum(1 for rc in self.craft_list(i) if self.can_craft(rc)) for i in range(len(cats))]
         labels = [self.CAT_SHORT.get(c, c) for c in cats]
@@ -3929,7 +4305,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                 c = (r.right - badge // 2 - 4, r.centery)
                 pygame.draw.circle(scr, (70, 150, 56), c, 10 if tfont is self.font else 9)
                 self.text(str(n), c, self.small, WHITE, center=True, shadow=False)
-            self.craft_hit["tabs"].append((r, i))
+            hits["tabs"].append((r, i))
             tx += tw + gap
         ty += th - 30                                   # rows below are laid out from the last tab row
         pygame.draw.line(scr, (110, 88, 56), (x0 + 6, ty + 30), (x0 + w - 6, ty + 30), 1)
@@ -4006,7 +4382,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                           GREEN if ok_need else RED, shadow=False)
                 x += self.small.size(lab)[0] + 56
             if top <= r.centery <= top + view_h:
-                self.craft_hit["rows"].append((r.clip(pygame.Rect(x0, top, w, view_h)), rc))
+                hits["rows"].append((r.clip(pygame.Rect(x0, top, w, view_h)), rc))
         scr.set_clip(clip)
         if scroll > 0:
             self.text("more above", (x0 + w - 110, top - 18), self.small, GOLD, shadow=False)

@@ -214,11 +214,12 @@ def backdrop(scr, sprites, fonts, t):
         scr.blit(img, (x - fr.ax * 2, y - fr.ay * 2))
 
 
-def menu_list(scr, fonts, items, sel, y0):
+def menu_list(scr, fonts, items, sel, y0, step=None):
     rects = []
     w = max([340] + [fonts.font.size(l)[0] + 48 for l in items])      # buttons grow to fit their text
     for i, label in enumerate(items):
-        r = pygame.Rect(WIDTH / 2 - w / 2, y0 + i * 58, w, 46)
+        step = step or (50 if len(items) > 7 else 58)              # (a long list packs a little tighter)
+        r = pygame.Rect(WIDTH / 2 - w / 2, y0 + i * step, w, step - 10)
         on = i == sel
         btn = pygame.Surface(r.size, pygame.SRCALPHA)                    # see-through: the island shows behind
         pygame.draw.rect(btn, (110, 86, 40, 230) if on else (40, 32, 24, 175), btn.get_rect(), border_radius=8)
@@ -254,12 +255,12 @@ def title_music(toggle=False):
 
 
 def title_screen(screen, sprites, message=None):
-    """Returns 'play', 'host', 'join', 'controls', 'performance', 'update' or 'quit'."""
+    """Returns 'play', 'host', 'join', 'controls', 'hud', 'performance', 'update' or 'quit'."""
     fonts = Fonts()
     clock = pygame.time.Clock()
     open_controllers()
     items = [("play", "Play"), ("host", "Host net game"), ("join", "Join net game"),
-             ("controls", "Controls"), ("performance", "Performance"), ("update", "Update game"), ("quit", "Quit")]
+             ("controls", "Controls"), ("hud", "HUD"), ("performance", "Performance"), ("update", "Update game"), ("quit", "Quit")]
     sel = 0
     t = 0.0
     fps = prefs.load().get("fps", FPS)          # (Performance setting: the spinning island is a lot to draw)
@@ -290,9 +291,9 @@ def title_screen(screen, sprites, message=None):
         backdrop(screen, sprites, fonts, t)
         menu_list(screen, fonts, [l for _, l in items], sel, Y0)
         text(screen, "In a game, more players can join any time: press START on another controller",
-             (WIDTH / 2, Y0 + len(items) * 58 + 4), fonts.small, GREY, center=True)
+             (WIDTH / 2, Y0 + len(items) * 50 + 4), fonts.small, GREY, center=True)
         if message:
-            text(screen, message, (WIDTH / 2, Y0 + len(items) * 58 + 34), fonts.font, RED, center=True)
+            text(screen, message, (WIDTH / 2, Y0 + len(items) * 50 + 34), fonts.font, RED, center=True)
         text(screen, "Arrows / D-pad choose    Enter / A select    F11 fullscreen    M music", (WIDTH / 2, HEIGHT - 12), fonts.small, GREY, center=True)
         pygame.display.flip()
 
@@ -319,12 +320,68 @@ def controls_screen(screen, sprites):
         pygame.display.flip()
 
 
-def perf_screen(screen, sprites):
-    """The Performance settings over the title backdrop. Returns on Back."""
-    from .perf_ui import PerfScreen
+MODES = [("normal", "Normal", "The full caveman challenge: get tired, hungry and thirsty at the usual rate."),
+         ("kids", "Kids (easy)", "Tiredness, hunger and thirst build up ten times slower - more time to explore "
+                                 "and play.")]
+
+
+def difficulty_screen(screen, sprites):
+    """Pick how hard the new game is, before it starts. Returns 'normal', 'kids' or None (Back)."""
+    from .ui import wrap
     fonts = Fonts()
     clock = pygame.time.Clock()
-    ps = PerfScreen(prefs.load())
+    open_controllers()
+    p = prefs.load()
+    items = [(m, label) for m, label, _ in MODES] + [("back", "Back")]
+    sel = next((i for i, (m, _) in enumerate(items) if m == p.get("mode", "normal")), 0)   # last time's choice
+    t = 0.0
+    y0 = 330
+    while True:
+        t += clock.tick(FPS) / 1000.0
+        title_music()
+        choice = None
+        for ev in pygame.event.get():
+            if common_events(ev):
+                continue
+            k = nav_key(ev)
+            if k == "up":
+                sel = (sel - 1) % len(items)
+            elif k == "down":
+                sel = (sel + 1) % len(items)
+            elif k == "ok":
+                choice = items[sel][0]
+            elif k == "back":
+                choice = "back"
+            elif ev.type in (pygame.MOUSEMOTION, pygame.MOUSEBUTTONDOWN):
+                for i, r in enumerate(menu_list(screen, fonts, [l for _, l in items], sel, y0)):
+                    if r.collidepoint(ev.pos):
+                        sel = i
+                        if ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1:
+                            choice = items[i][0]
+        if choice == "back":
+            return None
+        if choice:
+            p = prefs.load()
+            p["mode"] = choice
+            prefs.save(p)
+            return choice
+        backdrop(screen, sprites, fonts, t)
+        text(screen, "Choose difficulty", (WIDTH / 2, 280), fonts.big, GOLD, center=True)
+        menu_list(screen, fonts, [l for _, l in items], sel, y0)
+        desc = next((d for m, _, d in MODES if m == items[sel][0]), "Back to the title screen.")
+        for k, line in enumerate(wrap(desc, fonts.font, 640)):
+            text(screen, line, (WIDTH / 2, y0 + len(items) * 58 + 10 + k * 26), fonts.font, WHITE, center=True)
+        text(screen, "Arrows / D-pad choose    Enter / A start    Esc / B back", (WIDTH / 2, HEIGHT - 12), fonts.small,
+             GREY, center=True)
+        pygame.display.flip()
+
+
+def perf_screen(screen, sprites, which="performance"):
+    """The Performance (or HUD) settings over the title backdrop. Returns on Back."""
+    from .perf_ui import PerfScreen, HudScreen
+    fonts = Fonts()
+    clock = pygame.time.Clock()
+    ps = (HudScreen if which == "hud" else PerfScreen)(prefs.load())
     t = 0.0
     while not ps.done:
         dt = clock.tick(FPS) / 1000.0

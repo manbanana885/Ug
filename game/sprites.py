@@ -1,6 +1,7 @@
 """Loads the pre-rendered sprites written by blender/build_assets.py."""
 import json
 import os
+import time
 import pygame
 from .config import SPRITES, DEFAULT_PPU
 
@@ -145,18 +146,39 @@ class SpriteBank:
                 for f in range(n):
                     self.queue.append((asset, anim, d, f, scale))
 
-    def pump(self, budget=6):
-        """Load a few queued frames per game frame, so nothing ever stalls."""
-        for _ in range(min(budget, len(self.queue))):
+    def pump(self, budget=6, ms=3.0):
+        """Load queued frames in the background: up to `budget` frames, and stop once `ms` milliseconds have gone
+        (at least one per call), so a slow machine (a Pi reading PNGs off an SD card) never stalls a frame."""
+        t0 = time.perf_counter()
+        limit = ms / 1000.0
+        n = 0
+        while self.queue and n < budget:
             asset, anim, d, f, scale = self.queue.pop(0)
             key = self._key(asset, anim, d, f, scale)
             if key not in self.cache:
                 self.cache[key] = self._load(*key)
+                n += 1
+                if time.perf_counter() - t0 > limit:
+                    break
 
-    def evict(self, older_than_ms=90000):
-        """Free animal sprites that haven't been drawn for a while."""
+    def load_now(self, asset, scale=1.0):
+        """Load every frame of an asset right away (behind a loading screen)."""
+        meta = self.manifest.get(asset)
+        if not meta:
+            return
+        self.queued.add((asset, scale))
+        self.used[asset] = pygame.time.get_ticks()
+        for anim, n in meta["anims"].items():
+            for d in range(meta.get("dirs", 8)):
+                for f in range(n):
+                    key = self._key(asset, anim, d, f, scale)
+                    if key not in self.cache:
+                        self.cache[key] = self._load(*key)
+
+    def evict(self, older_than_ms=90000, keep=()):
+        """Free animal sprites that haven't been drawn for a while (except `keep`: species still on the island)."""
         now = pygame.time.get_ticks()
-        stale = {a for a, t in self.used.items() if a.startswith("animal_") and now - t > older_than_ms}
+        stale = {a for a, t in self.used.items() if a.startswith("animal_") and now - t > older_than_ms and a not in keep}
         if not stale:
             return
         for key in [k for k in self.cache if k[0] in stale]:

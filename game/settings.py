@@ -20,7 +20,7 @@ PRESETS = {
     "high": {"fps": 60, "far_ai": "full", "effects": "full", "render_scale": 1.0},
     "low": {"fps": 30, "far_ai": "throttled", "effects": "light", "render_scale": 0.75},
 }
-DEFAULTS = {"fullscreen": True, "music": True, "sfx": True, "show_fps": False,
+DEFAULTS = {"fullscreen": True, "music": True, "sfx": True, "show_fps": False, "hud_compact": "auto", "split": "auto", "hud_items": True, "hud_guide": True,
             **PRESETS["low" if is_pi() else "high"]}
 
 

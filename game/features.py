@@ -27,7 +27,7 @@ SPIRIT = (140, 190, 255)
 WATER_BLUE = (120, 180, 255)
 
 # riding: how high the rider sits on each kind of mount (metres, at full size), and its speed boost
-RIDE_H = {"mammoth": 2.7, "trike": 1.9, "para": 2.1, "stego": 2.3, "ankylo": 1.3, "galli": 0.95}
+RIDE_H = {"mammoth": 2.7, "trike": 1.9, "para": 2.1, "stego": 2.3, "ankylo": 1.3, "galli": 1.9}
 TAME_CALVES = {"mammoth", "trike"}           # herd calves you can win over with fruit
 GROW_DAYS = 1.5                              # a calf or hatchling is fully grown after this many days
 PET_NAMES = ["Fang", "Bonk", "Grr", "Snuff", "Rok", "Woof", "Biter", "Smudge", "Nug", "Howly", "Stompy", "Tusky",
@@ -778,12 +778,17 @@ class FeaturesMixin:
         p = self.player
         a = p.riding
         fx, fy = math.cos(p.facing), math.sin(p.facing)
+        tail = a.tail_reach()                       # a stegosaurus / ankylosaur swings its tail: all round, more reach
         best = None
         for r in self.animals:
             if r is a or getattr(r, "owner", None) is not None or self.rival_peaceful(r):
                 continue
             dx, dy = r.x - p.x, r.y - p.y
             d = math.hypot(dx, dy)
+            if tail is not None:
+                if d < tail + r.radius + 0.3 and (best is None or d < best[0]):
+                    best = (d, r)
+                continue
             if d < a.radius + r.radius + 1.4 and (d < 0.5 or (dx * fx + dy * fy) / d > 0.2):
                 if best is None or d < best[0]:
                     best = (d, r)
@@ -806,10 +811,10 @@ class FeaturesMixin:
             a.attack_t += dt
             if a.attack_t >= a.attack_len:
                 a.attack_t = -1
-        moving = p.anim == "walk"
+        moving = getattr(p, "ride_moving", False)          # (the rider's own anim is "idle": sitting on its back)
         a.anim = "walk" if moving else "idle"
         if moving:
-            a.anim_t += dt * p.cur_speed / max(1.0, a.sp.speed)
+            a.anim_t += dt * p.cur_speed / max(1.5, a.sp.speed * 0.7)     # legs keep pace, as for wild animals
             for r in self.animals[:]:                          # trample anything smaller underfoot
                 if r is a or getattr(r, "owner", None) is not None or r.sp.flying or self.rival_peaceful(r):
                     continue
@@ -963,15 +968,8 @@ class FeaturesMixin:
                 self.pickups.remove(f)
                 a.carry, a.carry_n, a.fetch = f.item, getattr(f, "count", 1), None
                 return True
-        nx, ny = a.nav_target(self, tx, ty, dt)
-        dx, dy = nx - a.x, ny - a.y
-        d = max(0.01, math.hypot(dx, dy))
-        speed = a.sp.speed * 0.9
-        vx, vy = dx / d * speed, dy / d * speed
-        if not a.on_path:
-            vx, vy = a.steer(self, vx, vy, dt, d)
+        vx, vy = a.walk_to(self, tx, ty, a.sp.speed * 0.9, dt)
         a.facing = math.atan2(vy, vx) if (vx or vy) else a.facing
-        a.move(self, vx, vy, dt)
         a.anim = "walk"
         a.anim_t += dt
         return True
@@ -1170,6 +1168,8 @@ class FeaturesMixin:
             if d > a.radius + 1.6 or (d > 0.6 and (dx * fx + dy * fy) / d < 0.3):
                 continue
             if getattr(a, "owner", None) is p and a.sp.id in RIDE_H and not a.calf:
+                if self.handy_here(p, fx, fy, d):
+                    continue                                   # pick up / cook first; ride when that's done
                 self.mount(a)
                 return True
             if (a.calf and a.sp.id in TAME_CALVES and getattr(a, "owner", None) is None and p.food in LURE_FRUIT
@@ -1177,6 +1177,18 @@ class FeaturesMixin:
                 self.feed_calf(a)
                 return True
         return self.spear_fish()
+
+    def handy_here(self, p, fx, fy, pet_d):
+        """Something within reach that Space should use before climbing onto a pet: an item at your feet, or a
+        fire, rack or other prop in front of you that's nearer than the pet."""
+        if any(math.hypot(it.x - p.x, it.y - p.y) < 1.3 for it in self.pickups):
+            return True
+        for pr in self.props_near(p.x, p.y, 3):
+            dx, dy = pr.x - p.x, pr.y - p.y
+            d = math.hypot(dx, dy)
+            if d <= pr.reach + 0.3 and d < pet_d and (d < 0.6 or (dx * fx + dy * fy) / d > 0.35):
+                return True
+        return False
 
     def feature_ground_action(self, water):
         """Space at nothing in particular (after drinking was considered): fishing line, digging clay."""
