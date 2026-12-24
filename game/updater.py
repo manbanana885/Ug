@@ -30,7 +30,8 @@ def _git(*args, timeout=60):
     """Run git in the game folder; returns (ok, output)."""
     try:
         flags = 0x08000000 if os.name == "nt" else 0      # CREATE_NO_WINDOW: no console flashing up
-        p = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True, timeout=timeout, creationflags=flags)
+        # core.fileMode=false: a script made executable (install_pi.sh does chmod +x) isn't a "change" to protect
+        p = subprocess.run(["git", "-c", "core.fileMode=false", *args], cwd=ROOT, capture_output=True, text=True, timeout=timeout, creationflags=flags)
         return p.returncode == 0, (p.stdout + p.stderr).strip()
     except (OSError, subprocess.SubprocessError) as ex:
         return False, str(ex)
@@ -117,8 +118,10 @@ class Updater:
         self.status, self.detail = "Updating with git...", ""
         ok, out = _git("status", "--porcelain", "--untracked-files=no")
         if ok and out:
+            names = [line[3:].strip() for line in out.splitlines() if line.strip()]
             return self._fail("You've changed some game files, so git won't overwrite them.",
-                              "Commit or stash them first (git status shows which).")
+                              "Changed: %s%s. Commit or stash them first." %
+                              (", ".join(names[:3]), " and %d more" % (len(names) - 3) if len(names) > 3 else ""))
         self.state = "installing"
         ok, out = _git("merge", "--ff-only", "origin/" + BRANCH, timeout=300)
         if not ok:
