@@ -300,8 +300,8 @@ class ExtrasMixin:
             self.say("A drying rack. Hang Raw Meat here to make Smoked Meat.", GREY)
 
     def update_racks(self, dt):
-        for pr in self.props:
-            if pr.kind == "drying_rack" and pr.rack:
+        for pr in self.props_of("drying_rack"):
+            if pr.rack:
                 pr.rack = [t - dt for t in pr.rack]
 
     # ================================================================ taming
@@ -1151,13 +1151,13 @@ class ExtrasMixin:
             gz = self.island.ground(x, y)
             sx, sy = cam.to_screen(x, y, gz)
             k = 1 - t / 1.8
-            r = int(8 + 22 * k)
+            r = max(2, self.px(8 + 22 * k))
             sh = pygame.Surface((r * 2, r), pygame.SRCALPHA)
             pygame.draw.ellipse(sh, (0, 0, 0, int(60 + 120 * k)), (0, 0, r * 2, r))
             self.screen.blit(sh, (sx - r, sy - r / 2))
             fx, fy = cam.to_screen(x, y, gz + t * 9)
-            pygame.draw.circle(self.screen, (255, 120, 30), (fx, fy), 9)
-            pygame.draw.circle(self.screen, (90, 60, 50), (fx, fy), 6)
+            pygame.draw.circle(self.screen, (255, 120, 30), (fx, fy), self.px(9))
+            pygame.draw.circle(self.screen, (90, 60, 50), (fx, fy), self.px(6))
 
     # ================================================================ quirks
     def quirk_scale(self):

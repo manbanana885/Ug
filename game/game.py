@@ -182,6 +182,11 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.loading("Waking up...")
         # pickups are drawn at 1.35x (placeables at 1x); see Pickup.frame
         self.world_surf = None      # what the world is drawn on at a lower render scale (then stretched to the screen)
+        self.gpu = None             # gpu.Compositor while the graphics chip puts the picture together
+        self.gpu_ok = True          # (False once it has failed: the processor does it all from then on)
+        self.gpu_frame = False      # is the current frame one of those?
+        self.hud_now = True         # redraw the HUD layer at once (something was pressed)
+        self.labels = []            # name tags etc. collected by draw_world, drawn sharp over the stretched world
         self.fps_now = 0.0          # measured frame rate (main.py), for the FPS counter
         self.draw_times = (0.0, 0.0, 0.0)
         self.split_views = None     # split screen: [(player, Rect)] this frame, or None for one shared screen
@@ -316,7 +321,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.time = now
         self.state = "play"
         self.craft_hit = {"tabs": [], "rows": []}
-        self.fade_img, self.fade_t, self.intro_t, self.end_t = None, 0.0, 6.0, 0.0
+        self.fade_t, self.intro_t, self.end_t = 0.0, 6.0, 0.0
         self.sparkles = []
         self.view_fx = {}                            # (split views' effects belong to the old island)
         mm = self.island.minimap(170)
@@ -348,7 +353,11 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
     # ------------------------------------------------------------------ performance settings (perf_ui.py)
     def render_scale(self):
         k = self.prefs.get("render_scale", 1.0)
-        return k if k in (1.0, 0.75, 0.5) else 1.0
+        return k if k in (1.0, 0.75, 0.5, 0.25) else 1.0
+
+    def px(self, n):
+        """A size in full-resolution pixels, at the current render scale (never thinner than 1)."""
+        return max(1, round(n * self.render_scale()))
 
     def light_fx(self):
         return self.prefs.get("effects") == "light"
@@ -371,6 +380,10 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.island.chunks.clear()
         self.shadows.clear()
         self.lights.clear()
+        self.fish_imgs.clear()
+        self.ghost_imgs.clear()
+        self.view_fx = {}
+        self.drops_fx, self._tint = [], None
         self.world_surf = None
 
     def set_difficulty(self):
@@ -467,7 +480,6 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                     self.tame(w, owner, wname, quiet=True)
         self.state = "play"          # play / dead (the whole tribe is down) / won
         self.craft_hit = {"tabs": [], "rows": []}    # clickable rects from the last draw
-        self.fade_img = None
         self.fade_t = 0.0
         self.intro_t = 6.0
         self.end_t = 0.0
@@ -482,7 +494,17 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         if self.host is not None:
             self.host.new_world(self)
 
+    def props_of(self, kind):
+        """Every prop of one kind (there are thousands of trees and rocks to skip over, and few of most things)."""
+        if getattr(self, "_kinds_for", None) is not self.props:      # a new island: sort them out afresh
+            self._kinds_for, self._kinds = self.props, {}
+            for q in self.props:
+                self._kinds.setdefault(q.kind, []).append(q)
+        return self._kinds.get(kind, ())
+
     def add_prop(self, p):
+        self.props_of(p.kind)                          # (makes sure the index is this island's)
+        self._kinds.setdefault(p.kind, []).append(p)
         if p.kind in ("campfire", "smelter"):          # a smelter is a fire too
             self.fires.append(p)
         self.props.append(p)
@@ -494,6 +516,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         if p in self.fires:
             self.fires.remove(p)
         p.dead = True
+        if p in self.props_of(p.kind):
+            self._kinds[p.kind].remove(p)
         self.props.remove(p)
         self.grid[(int(p.x) >> 2, int(p.y) >> 2)].remove(p)
 
@@ -957,6 +981,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             self.menu = None
 
     def toggle_fullscreen(self):
+        self.drop_gpu()
         try:
             pygame.display.toggle_fullscreen()
         except pygame.error as e:
@@ -990,6 +1015,10 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                         self.menu_choose(i)
 
     def handle(self, ev, pad_slot=0):
+        if ev.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
+            self.hud_now = True
+        elif ev.type == pygame.RENDER_DEVICE_RESET:
+            self.drop_gpu()
         pl = self.player_for_slot(pad_slot) or (self.local_players[0] if self.local_players else None)
         if pl is None:
             return
@@ -1502,7 +1531,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
 
     def update_spike_walls(self, dt):
         """Spike walls jab anything that bumps into them - beasts hard, cavemen (who should know better) lightly."""
-        walls = [q for q in self.props if q.kind == "spike_wall" and not q.dead]
+        walls = [q for q in self.props_of("spike_wall") if not q.dead]
         if not walls:
             return
         for a in self.animals:
@@ -1539,7 +1568,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
 
     def update_traps(self, dt):
         """Spike pits: big beasts get spiked crossing them, smaller ones fall in, stick and die."""
-        pits = [q for q in self.props if q.kind == "spike_pit"]
+        pits = list(self.props_of("spike_pit"))
         if not pits:
             return
         for a in self.animals[:]:
@@ -1922,8 +1951,6 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         p.stamina = self.stamina_max()
         p.exhausted = False
         p.hunger = max(0, p.hunger - 20)
-        self.fade_img = self.screen.copy()
-        self.fade_img.fill((0, 0, 0))
         self.fade_t = 1.0
         self.say("%s sleeps until morning. Day %d." % (p.name, self.day()), GOLD)
         self.sfx.play("snore", 0.8)
@@ -2919,11 +2946,14 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         for it in self.pickups:
             it.delay -= dt
             it.pop = max(0.0, it.pop - dt)
-        for pr in self.props:
-            if pr.cooldown > 0:
-                pr.cooldown -= dt
-            if pr.flash > 0:
-                pr.flash -= dt
+        for pr in [q for q in self.props if q.flash > 0]:
+            pr.flash -= dt
+        self.regrow_t = getattr(self, "regrow_t", 0.0) + dt
+        if self.regrow_t >= 0.5:                            # regrowing takes minutes: no need to count it every frame
+            for pr in self.props:
+                if pr.cooldown > 0:
+                    pr.cooldown -= self.regrow_t
+            self.regrow_t = 0.0
         self.update_projectiles(dt)
         self.update_extras(dt)
         self.update_tropics(dt)
@@ -3026,7 +3056,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         # and pick the pace back up once you've got some back (walking recovers it slowly)
         if p.stamina < 15:
             p.run_ok = False
-        elif p.stamina > 40:
+        elif p.stamina >= min(40.0, self.stamina_max() * 0.85):   # (starving, the tank tops out at 40: 34 will do)
             p.run_ok = True
         push = min(1.0, math.hypot(mx, my))
         if push > 0:
@@ -3160,6 +3190,11 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.island.max_chunks = 70 if views is None else 150
         self.scale_time = 0.0
         t0 = time.perf_counter()
+        comp = self.compositor()
+        self.gpu_frame = comp is not None
+        if comp is not None:
+            self.draw_layers(comp, views, t0)
+            return
         if views is None:
             self.draw_view(real, self.cam)
         else:
@@ -3171,11 +3206,73 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.draw_overlays()
         self.draw_times = (t1 - t0 - self.scale_time, self.scale_time, time.perf_counter() - t1)   # (for --profile)
 
+    # ---- letting the graphics chip put it together (gpu.py)
+    def compositor(self):
+        if not self.prefs.get("gpu") or not self.gpu_ok:
+            self.gpu = None
+        elif self.gpu is None:
+            try:
+                from .gpu import Compositor
+                self.gpu = Compositor()
+                self.hud_now = True
+            except Exception as ex:
+                self.gpu_failed(ex)
+        return self.gpu
+
+    def gpu_failed(self, ex):
+        print("!! the graphics chip can't be used for drawing (%s): the processor does it instead" % ex)
+        self.gpu_ok = False
+        self.drop_gpu()
+
+    def drop_gpu(self):
+        """Let go of the graphics chip's textures: always before the window changes or closes."""
+        self.gpu = None
+
+    def draw_layers(self, comp, views, t0):
+        """The world on its own small canvas, and (now and then) the HUD on its own see-through layer."""
+        real = self.screen
+        canvas = comp.world((self.cam.w, self.cam.h))
+        k = self.render_scale()
+        for i, (q, rect) in enumerate(views or ()):
+            with self.as_player(q):
+                cam = self.view_camera(q, rect)
+                self.draw_view(canvas.subsurface((round(rect.x * k), round(rect.y * k), cam.w, cam.h)), cam, i, rect)
+        if not views:
+            self.draw_view(canvas, self.cam, None, real.get_rect())
+        comp.fills = self.flashes()
+        t1 = time.perf_counter()
+        layout = (len(views or ()), self.menu is None, self.state)
+        if layout != getattr(self, "_hud_layout", None):          # split or merged, a menu opened...
+            self._hud_layout, self.hud_now = layout, True
+        busy = self.menu is not None or self.state != "play" or any(q.crafting for q in self.local_players)
+        if comp.hud_due(self.hud_now, busy):
+            self.hud_now = False
+            self.screen = comp.hud
+            try:
+                if views:
+                    self.draw_split_extras(views)
+                self.draw_overlays()
+            finally:
+                self.screen = real
+        self.draw_times = (t1 - t0, 0.0, time.perf_counter() - t1)
+
+    def present(self):
+        """Show the finished frame."""
+        if self.gpu_frame and self.gpu is not None:
+            try:
+                self.gpu.present()
+                return
+            except Exception as ex:
+                self.gpu_failed(ex)
+                return                                  # (the next frame is drawn the ordinary way)
+        pygame.display.flip()
+
     FX_STATE = ("sparkles", "drops_fx", "puffs", "_tint", "world_surf")
 
-    def draw_view(self, target, cam, key=None):
+    def draw_view(self, target, cam, key=None, rect=None):
         """Draw the world through cam onto target (the screen, or one split-screen view of it). At a lower render
-        scale the world is drawn small and stretched to fit in one pass. key: which split view (its own effects)."""
+        scale the world is drawn small and stretched to fit in one pass. key: which split view (its own effects).
+        rect: where on the screen the view ends up, when the graphics chip does the stretching."""
         real, main_cam = self.screen, self.cam
         saved = None
         if key is not None:                             # this view's own particles and surfaces
@@ -3186,6 +3283,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                 setattr(self, a, v)
         self.cam = cam
         small = (cam.w, cam.h) != target.get_size()
+        self.labels = []
         if small:
             if self.world_surf is None or self.world_surf.get_size() != (cam.w, cam.h):
                 self.world_surf = pygame.Surface((cam.w, cam.h)).convert()
@@ -3200,6 +3298,13 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                 t = time.perf_counter()
                 pygame.transform.scale(self.world_surf, target.get_size(), target)
                 self.scale_time += time.perf_counter() - t
+            view = rect or target.get_rect()                # name tags go on top at full size, however small the world is
+            for img, x, y in self.labels:
+                r = img.get_rect(center=(view.x + x * view.w / cam.w, view.y + y * view.h / cam.h))
+                if rect is not None:
+                    self.gpu.labels.append((img, r, view))
+                else:
+                    target.blit(img, r)
             if key is not None:
                 self.view_fx[key] = {a: getattr(self, a, None) for a in self.FX_STATE}
                 for a, v in saved.items():
@@ -3344,14 +3449,28 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
                     d += 0.05                                       # the rider draws over the mount
                 vis.append((d, sx, sy, e))
         vis.sort(key=lambda v: v[0])
+        batch = []                                      # (handing over a whole list is quicker than blit by blit)
         for _, sx, sy, e in vis:
             if e.shadow:
                 sh = self.shadow(e.shadow)
-                scr.blit(sh, (sx - sh.get_width() / 2, sy - sh.get_height() / 2))
+                batch.append((sh, (sx - sh.get_width() / 2, sy - sh.get_height() / 2)))
+        scr.blits(batch, False)
         pd = cam.depth(p.x, p.y)
         psx, psy = cam.to_screen(p.x, p.y, self.island.ground(p.x, p.y))
+        batch = []
         for depth, sx, sy, e in vis:
             fr = e.frame(self)
+            if e.__class__ is Prop and e.flash <= 0 and fr.zoom == 1.0:     # trees, rocks...: most of what's on screen
+                img = fr.img
+                x, y = sx - fr.ax, sy - fr.ay
+                if e.big and depth > pd and abs(psx - sx) < img.get_width() * 0.3 and \
+                        y < psy - 30 * k < y + img.get_height() * 0.8:
+                    img = fr.ghost()
+                batch.append((img, (x, y)))
+                continue
+            if batch:                                   # (everything behind this one goes down first)
+                scr.blits(batch, False)
+                batch = []
             lift = 0
             if isinstance(e, Pickup) and e.pop > 0:
                 lift = math.sin(e.pop / 0.35 * math.pi) * 18 * self.render_scale()
@@ -3382,49 +3501,53 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             img = fr.img
             if e.flash > 0:
                 img = fr.flash()
-            elif e.big and depth > pd and abs(psx - sx) < w * 0.3 and y < psy - 30 < y + h * 0.8:
+            elif e.big and depth > pd and abs(psx - sx) < w * 0.3 and y < psy - 30 * k < y + h * 0.8:
                 img = fr.ghost()
             if z != 1.0:
                 img = pygame.transform.scale(img, (int(w), int(h)))
             scr.blit(img, (x, y))
             if isinstance(e, Pickup) and getattr(e, "count", 1) > 1:   # a pile: how many are in it
                 num = text_surface(str(e.count), self.small, WHITE)
-                scr.blit(num, num.get_rect(midbottom=(sx, y + 4)))
+                self.labels.append((num, sx, y + 4 * k - num.get_height() * k / 2))
+        if batch:
+            scr.blits(batch, False)
         if len(self.players) > 1:                                  # name tags over the tribe
             for q in self.players:
                 if not q.dead:
                     nx, ny = cam.to_screen(q.x, q.y, self.island.ground(q.x, q.y) + 2.2)
-                    self.text(q.name, (nx, ny), self.small, PLAYER_COLORS[q.slot % 4], center=True)
+                    self.labels.append((text_surface(q.name, self.small, PLAYER_COLORS[q.slot % 4]), nx, ny))
         self.draw_build_ghosts()
         self.draw_fires()
         self.draw_meteors()
         for s in self.spits:                                       # venom globs
             gx, gy = cam.to_screen(s.x, s.y, self.island.ground(s.x, s.y) + 1.0)
-            pygame.draw.circle(scr, (120, 200, 60), (gx, gy), 6)
-            pygame.draw.circle(scr, (200, 255, 140), (gx - 2, gy - 2), 2)
+            pygame.draw.circle(scr, (120, 200, 60), (gx, gy), self.px(6))
+            pygame.draw.circle(scr, (200, 255, 140), (gx - 2 * k, gy - 2 * k), self.px(2))
 
         self.draw_weather()
         self.draw_night(vis)
         self.draw_bolts()
 
+    def flashes(self):
+        """See-through colour over the world: red when hurt, black fading out after sleep. [(rect, colour)]"""
+        whole = pygame.Rect(0, 0, WIDTH, HEIGHT)
+        if self.split_views:                            # split screen: only the hurt player's view flashes
+            hurts = [(r, q.hurt_t) for q, r in self.split_views]
+        else:
+            hurts = [(whole, max([q.hurt_t for q in self.local_players] + [0]))]
+        out = [(r, (180, 0, 0, min(255, int(110 * h / 0.35)))) for r, h in hurts if h > 0]
+        if self.fade_t > 0:
+            out.append((whole, (0, 0, 0, int(255 * min(1, self.fade_t / 0.25)))))
+        return out
+
     def draw_overlays(self):
         """Full-size, over the world: the hurt flash, fades, the HUD and menus."""
         scr = self.screen
-        if self.split_views:                            # split screen: only the hurt player's view flashes
-            for q, r in self.split_views:
-                if q.hurt_t > 0:
-                    v = pygame.Surface(r.size, pygame.SRCALPHA)
-                    v.fill((180, 0, 0, int(110 * q.hurt_t / 0.35)))
-                    scr.blit(v, r)
-        else:
-            hurt = max([q.hurt_t for q in self.local_players] + [0])
-            if hurt > 0:
-                v = pygame.Surface((WIDTH, HEIGHT), pygame.SRCALPHA)
-                v.fill((180, 0, 0, int(110 * hurt / 0.35)))
-                scr.blit(v, (0, 0))
-        if self.fade_img is not None and self.fade_t > 0:
-            self.fade_img.set_alpha(int(255 * min(1, self.fade_t / 0.25)))
-            scr.blit(self.fade_img, (0, 0))
+        if not self.gpu_frame:                          # (else the graphics chip lays these over the world)
+            for r, col in self.flashes():
+                v = pygame.Surface(r.size, pygame.SRCALPHA)
+                v.fill(col)
+                scr.blit(v, r)
         self.draw_hud()
         self.draw_feature_alerts()
         crafters = [q for q in self.local_players if q.crafting]
@@ -3496,8 +3619,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             sx, sy = cam.to_screen(s[0], s[1], 0)
             if 0 < sx < self.cam.w and 0 < sy < self.cam.h:
                 c = (int(31 + 150 * a), int(95 + 130 * a), int(139 + 100 * a))
-                w = 6 + 6 * a
-                pygame.draw.line(self.screen, c, (sx - w, sy), (sx + w, sy), 2)
+                w = (6 + 6 * a) * self.render_scale()
+                pygame.draw.line(self.screen, c, (sx - w, sy), (sx + w, sy), self.px(2))
         self.sparkles = keep
 
     def draw_weather(self, dt=1 / 60):
@@ -3521,25 +3644,27 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         want = {"rain": int(280 * m["rain"] * vis), "snow": int(300 * m["snow"] * vis), "ash": int(110 * m["smoke"] * vis)}
         have = {"rain": 0, "snow": 0, "ash": 0}
         keep = []
+        z = self.render_scale()
         for d in self.drops_fx:
             kind = d[0]
             if have[kind] >= want[kind]:
                 continue
             have[kind] += 1
             if kind == "rain":
-                d[1] -= 120 * dt
-                d[2] += 820 * dt
-                pygame.draw.line(scr, (170, 190, 220), (d[1], d[2]), (d[1] - 5, d[2] + 16), 1)
+                d[1] -= 120 * z * dt
+                d[2] += 820 * z * dt
+                pygame.draw.line(scr, (170, 190, 220), (d[1], d[2]), (d[1] - 5 * z, d[2] + 16 * z), 1)
             elif kind == "snow":
-                d[1] += math.sin(self.time * 1.5 + d[3]) * 25 * dt - 15 * dt
-                d[2] += 55 * dt
-                r = 3.4 if d[3] > 3 else 2.4
-                pygame.draw.circle(scr, (150, 160, 180), (d[1], d[2]), r + 1)      # faint outline: visible on pale ground
+                d[1] += math.sin(self.time * 1.5 + d[3]) * 25 * z * dt - 15 * z * dt
+                d[2] += 55 * z * dt
+                r = max(1.0, (3.4 if d[3] > 3 else 2.4) * z)
+                if z > 0.4:
+                    pygame.draw.circle(scr, (150, 160, 180), (d[1], d[2]), r + 1)      # faint outline: visible on pale ground
                 pygame.draw.circle(scr, (252, 253, 255), (d[1], d[2]), r)
             else:
-                d[1] += 20 * dt
-                d[2] -= 18 * dt
-                pygame.draw.circle(scr, (70, 64, 60), (d[1], d[2]), 1.5)
+                d[1] += 20 * z * dt
+                d[2] -= 18 * z * dt
+                pygame.draw.circle(scr, (70, 64, 60), (d[1], d[2]), max(1.0, 1.5 * z))
             if -20 < d[1] < self.cam.w + 20 and -20 < d[2] < self.cam.h + 20:
                 keep.append(d)
         for kind in have:
@@ -3928,6 +4053,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             label += "  running"
         elif p.exhausted:
             label += "  exhausted"
+        elif not getattr(p, "run_ok", True):
+            label += "  catching breath"                   # (walking until there's enough back to run)
         elif tired:
             label += "  tired"
         if cap < 100:
@@ -4363,7 +4490,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             self.text(rc.result, (r.x + 52, r.y + 6), self.font, GREEN if ok else (205, 195, 178))
             # how many you already have (or, for buildings, how many stand on the island)
             place = ITEMS[rc.result].get("place")
-            owned = sum(1 for q in self.props if q.kind == place) if place else p.count(rc.result)
+            owned = len(self.props_of(place)) if place else p.count(rc.result)
             label = ("%d built" % owned if place else "x%d" % owned) if owned else "-"
             self.text(label, (r.x + 222, r.y + 8), self.small, WHITE if owned else (120, 110, 95), shadow=False)
             x = r.x + 272

@@ -32,6 +32,7 @@ def run_game(screen, game):
             for ev in pygame.event.get():
                 if ev.type == pygame.QUIT:
                     c.leave()
+                    game.drop_gpu()
                     pygame.quit()
                     sys.exit()
                 if ev.type == pygame.KEYDOWN and ev.key == pygame.K_ESCAPE:
@@ -78,6 +79,7 @@ def run_game(screen, game):
             if game.client is not None:
                 game.client.leave()
             pygame.mixer.music.fadeout(400)
+            game.drop_gpu()
             if game.quit:
                 pygame.quit()
                 sys.exit()
@@ -90,7 +92,7 @@ def run_game(screen, game):
             return game.client.error
         game.draw()
         t3 = time.perf_counter()
-        pygame.display.flip()
+        game.present()
         if prof is not None:
             w, sc, ov = game.draw_times
             prof.end({"wait": t0 - t_wait, "events": t1 - t0, "update": t2 - t1, "world": w, "scale": sc,
@@ -150,7 +152,10 @@ def main():
             if mode is None:
                 continue
             game = Game(screen, sprites, mode=mode)
-        message = run_game(screen, game)
+        try:
+            message = run_game(screen, game)
+        finally:
+            game.drop_gpu()                      # (its textures must go before the window does)
     pygame.quit()
 
 

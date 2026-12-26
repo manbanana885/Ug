@@ -55,8 +55,10 @@ the **Low** performance preset.
 
 **Controls and performance:** both are on the title screen and in the pause menu. **Controls** rebinds every
 action, with separate Keyboard & Mouse and Gamepad pages. **Performance** sets the frame rate (60 / 30), how
-often far-away animals think, light or full effects, the world's render resolution (100 / 75 / 50%) and an FPS
-counter, with High and Low (Pi) presets.
+often far-away animals think, light or full effects, the world's render resolution (100%, 75%, half or quarter:
+sprites shrink to match, the HUD and name tags stay sharp), who puts the picture together (**Screen drawing**: the
+processor, or the graphics chip, which is much lighter on a Pi) and an FPS counter, with High, Low (Pi) and Lowest
+presets. On a Pi 4, start with **Lowest** and work up.
 
 **Updating:** choose **Update game** on the title screen. It asks GitHub whether there's a newer version and,
 if you say so, installs it and restarts the game. If your game folder is a git clone it uses git (and won't
@@ -166,7 +168,7 @@ Carry a **Sling** (rocks) or an **Atlatl** (spears) to throw further, harder and
 **Running is automatic**: with the keyboard you run whenever you move and have the breath for it. With a
 controller **your pace follows the stick**: pushed up to half way you walk (slower the less you push), 90% or
 more is a full run, and in between you jog (costing part of the running stamina). You slow to a walk when stamina
-drops below 15, and pick the pace back up once it's over 40 (walking recovers it slowly, standing still much
+drops below 15, and pick the pace back up once it's over 40, or nearly full if hunger has shrunk the tank (walking recovers it slowly, standing still much
 faster). Running, attacking, throwing and especially chopping trees or breaking boulders use stamina - and every bit of effort makes you hungrier. Stand still to get your breath back; sleeping fills
 it up. Below 30 stamina you slow down (to 60% when empty), swings get slower, and if you run it dry you
 can't run again until it recovers. Hunger shrinks the stamina bar (the shaded end) and slows recovery.
@@ -560,6 +562,7 @@ game/net.py        net plumbing (framing, LAN discovery, joining, game-name proo
 game/netplay.py    NetHost / NetClient: snapshots, prediction, commands
 game/tropics.py    coconut palms, banana trees, banana peels (slipping beasts), shell horn, fragile shell tools
 game/menus.py      title screen, join screen and update screen
+game/gpu.py         the graphics chip stretches the world and lays the HUD over it (Performance > Screen drawing)
 game/updater.py    "Update game": fetches the newest version from GitHub (git pull or zip)
 game/audio.py      music player (title, day / night rotation, battle, jingles) and sound effects
 game/settings.py   saved preferences (fullscreen, music)

@@ -24,13 +24,16 @@ OPTIONS = [
     ("effects", "Effects", [("full", "Full"), ("light", "Light")],
      "Light: no sparkles on the water, under half the rain and snow, fewer smoke puffs and lava glows."),
     ("render_scale", "Render resolution", [(1.0, "100%  (1280 x 720)"), (0.75, "75%  (960 x 540)"),
-                                           (0.5, "50%  (640 x 360)")],
-     "Draws the world smaller and stretches it to fill the screen - softer, but much less to draw. "
+                                           (0.5, "Half  (640 x 360)"), (0.25, "Quarter  (320 x 180)")],
+     "Draws the world and its sprites smaller and stretches them to fill the screen - blockier, but less to draw. "
      "The HUD stays sharp."),
+    ("gpu", "Screen drawing", [(False, "Processor"), (True, "Graphics chip")],
+     "Graphics chip: it does the stretching, and the HUD is refreshed 10 times a second. Much faster on a Pi. "
+     "If the picture looks wrong, choose Processor."),
     ("show_fps", "FPS counter", [(False, "Off"), (True, "On")],
      "Shows the frame rate at the top of the screen, to see what the other settings buy you."),
 ]
-BUTTONS = [("high", "High preset"), ("low", "Low preset (Pi)"), ("back", "Back")]
+BUTTONS = [("high", "High preset"), ("low", "Low (Pi)"), ("lowest", "Lowest"), ("back", "Back")]
 
 HUD_OPTIONS = [
     ("hud_compact", "Compact HUD", [("auto", "Auto (3+ players)"), ("always", "Always")],

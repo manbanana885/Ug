@@ -682,7 +682,7 @@ class FeaturesMixin:
         return True
 
     def update_hatcheries(self, dt):
-        for h in [pr for pr in self.props if pr.kind == "hatchery"]:
+        for h in list(self.props_of("hatchery")):
             fire = self.nearest_fire(h.x, h.y, 4)
             if fire is None or fire[2] > 3.0:
                 continue                                 # gone cold: it waits
@@ -855,9 +855,7 @@ class FeaturesMixin:
             self.say("Sling turret: %d/12 rocks. Bring rocks to load it." % len(pr.ammo), GREY)
 
     def update_turrets(self, dt):
-        for pr in self.props:
-            if pr.kind != "sling_turret":
-                continue
+        for pr in list(self.props_of("sling_turret")):
             pr.shoot_t = getattr(pr, "shoot_t", 0.0) - dt
             pr.state_flag = "shoot" if pr.shoot_t > 0 else ""
             pr.shoot_cd = getattr(pr, "shoot_cd", 0.0) - dt
@@ -1006,9 +1004,9 @@ class FeaturesMixin:
             bring.append(("Long Feather", 4))
         if present & {"cavebear", "utah"}:
             bring.append(("Big Claw", 2))
-        if any(pr.kind == "copper_ore" for pr in self.props):
+        if self.props_of("copper_ore"):
             bring.append(("Copper Ore", 3))
-        if any(pr.kind == "nest" for pr in self.props):
+        if self.props_of("nest"):
             bring.append(("egg", 1))
         for item, n in bring:
             opts.append({"kind": "bring", "item": item, "n": n})
@@ -1339,10 +1337,11 @@ class FeaturesMixin:
                 continue
             hx, hy = cam.to_screen(q.x, q.y, self.island.ground(q.x, q.y) + 1.5)
             bx, by = cam.to_screen(c[0], c[1], 0.0)
-            bob = 2 * math.sin(self.time * 6)
-            pygame.draw.line(scr, (220, 220, 200), (hx + 10, hy), (bx, by + bob), 1)
-            pygame.draw.circle(scr, (220, 60, 40), (bx, by + bob), 3)
-            pygame.draw.circle(scr, (240, 240, 230), (bx, by + bob - 2), 2)
+            z = self.render_scale()
+            bob = 2 * z * math.sin(self.time * 6)
+            pygame.draw.line(scr, (220, 220, 200), (hx + 10 * z, hy), (bx, by + bob), 1)
+            pygame.draw.circle(scr, (220, 60, 40), (bx, by + bob), self.px(3))
+            pygame.draw.circle(scr, (240, 240, 230), (bx, by + bob - 2 * z), self.px(2))
 
     def draw_flood(self):
         if self.flood <= 0.01:
@@ -1378,15 +1377,16 @@ class FeaturesMixin:
         for b in self.bolts:
             sx, sy = cam.to_screen(b["x"], b["y"], self.island.ground(b["x"], b["y"]))
             rng = random.Random(b["seed"])
-            pts = [(sx + rng.uniform(-60, 60), sy - self.cam.h)]
+            z = self.render_scale()
+            pts = [(sx + rng.uniform(-60, 60) * z, sy - self.cam.h)]
             for k in range(1, 9):
                 fy = sy - self.cam.h * (1 - k / 8)
-                pts.append((sx + rng.uniform(-28, 28) * (1 - k / 9), fy))
+                pts.append((sx + rng.uniform(-28, 28) * z * (1 - k / 9), fy))
             pts[-1] = (sx, sy)
             a = max(0.0, min(1.0, b["t"] / 0.35))
-            pygame.draw.lines(scr, (200, 200, 255), False, pts, 7)
-            pygame.draw.lines(scr, (255, 255, 240), False, pts, 3)
-            pygame.draw.circle(scr, (255, 250, 220), (sx, sy), int(14 * a) + 2)
+            pygame.draw.lines(scr, (200, 200, 255), False, pts, self.px(7))
+            pygame.draw.lines(scr, (255, 255, 240), False, pts, self.px(3))
+            pygame.draw.circle(scr, (255, 250, 220), (sx, sy), self.px(14 * a) + self.px(2))
         if self.flash_t > 0:
             ov = pygame.Surface((self.cam.w, self.cam.h))
             ov.fill((255, 255, 255))
@@ -1407,17 +1407,16 @@ class FeaturesMixin:
         x, y = sx - fr.ax * z, sy - fr.ay * z + cut * z
         self.screen.blit(part, (x, y))
         rw = int(self.cam.ppu * 0.9)
-        pygame.draw.ellipse(self.screen, (150, 120, 70), (sx - rw / 2, sy - rw / 6, rw, rw / 3), 3)
+        pygame.draw.ellipse(self.screen, (150, 120, 70), (sx - rw / 2, sy - rw / 6, rw, rw / 3), self.px(3))
 
     def draw_feature_minimap(self, cx, cy, k):
         scr = self.screen
-        for pr in self.props:
-            if pr.kind == "spirit_totem":
-                rx, ry = self.cam.rot(pr.x - MAP / 2, pr.y - MAP / 2)
-                if rx * rx + ry * ry < (78 / k) ** 2:
-                    x, y = cx + rx * k, cy + ry * k
-                    pygame.draw.polygon(scr, (20, 30, 60), [(x, y - 7), (x + 5, y), (x, y + 7), (x - 5, y)])
-                    pygame.draw.polygon(scr, SPIRIT, [(x, y - 5), (x + 3, y), (x, y + 5), (x - 3, y)])
+        for pr in self.props_of("spirit_totem"):
+            rx, ry = self.cam.rot(pr.x - MAP / 2, pr.y - MAP / 2)
+            if rx * rx + ry * ry < (78 / k) ** 2:
+                x, y = cx + rx * k, cy + ry * k
+                pygame.draw.polygon(scr, (20, 30, 60), [(x, y - 7), (x + 5, y), (x, y + 7), (x - 5, y)])
+                pygame.draw.polygon(scr, SPIRIT, [(x, y - 5), (x + 3, y), (x, y + 5), (x - 3, y)])
         path = self.migration["path"] if self.migration else self.net_feat.get("mg")
         if path:
             sx, sy, tx, ty = path
