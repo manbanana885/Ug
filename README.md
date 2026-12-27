@@ -55,7 +55,8 @@ the **Low** performance preset.
 
 **Controls and performance:** both are on the title screen and in the pause menu. **Controls** rebinds every
 action, with separate Keyboard & Mouse and Gamepad pages. **Performance** sets the frame rate (60 / 30), how
-often far-away animals think, light or full effects, the world's render resolution (100%, 75%, half or quarter:
+often far-away animals think (or **Asleep**: not at all until you come near), whether nearby animals think all at
+once or **Take turns** (one each frame, the rest carry on as they were), light or full effects, the world's render resolution (100%, 75%, half or quarter:
 sprites shrink to match, the HUD and name tags stay sharp), who puts the picture together (**Screen drawing**: the
 processor, or the graphics chip, which is much lighter on a Pi) and an FPS counter, with High, Low (Pi) and Lowest
 presets. On a Pi 4, start with **Lowest** and work up.

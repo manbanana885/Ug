@@ -94,6 +94,10 @@ class SpriteBank:
         return True
 
     def _key(self, asset, anim, d, f, scale):
+        # callers count frames upwards for ever (a walk is step 0, 1, 2 ... 5000): bring that back to the few there
+        # are, or every step looks like a new picture and is read from disk again
+        if f:
+            f %= self.frames(asset, anim)
         return asset, anim, d, f, round(scale * self.view_scale, 4)
 
     def set_snow(self, on):
@@ -123,7 +127,7 @@ class SpriteBank:
         meta = self.manifest.get(asset)
         if not meta:
             return 1
-        return meta["anims"].get(anim, 1)
+        return meta["anims"].get(anim, 1) or 1
 
     def get(self, asset, anim="idle", d=0, f=0, scale=1.0):
         key = self._key(asset, anim, d, f, scale)

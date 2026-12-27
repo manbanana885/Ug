@@ -18,9 +18,9 @@ def is_pi():
 # Performance presets (see perf_ui.py): fps cap, how often far-off animals think, effects, world render scale,
 # and whether the graphics chip puts the picture together (gpu.py)
 PRESETS = {
-    "high": {"fps": 60, "far_ai": "full", "effects": "full", "render_scale": 1.0, "gpu": False},
-    "low": {"fps": 30, "far_ai": "throttled", "effects": "light", "render_scale": 0.5, "gpu": True},
-    "lowest": {"fps": 30, "far_ai": "throttled", "effects": "light", "render_scale": 0.25, "gpu": True},
+    "high": {"fps": 60, "far_ai": "full", "near_ai": "full", "effects": "full", "render_scale": 1.0, "gpu": False},
+    "low": {"fps": 30, "far_ai": "throttled", "near_ai": "full", "effects": "light", "render_scale": 0.5, "gpu": True},
+    "lowest": {"fps": 30, "far_ai": "asleep", "near_ai": "turns", "effects": "light", "render_scale": 0.25, "gpu": True},
 }
 DEFAULTS = {"fullscreen": True, "music": True, "sfx": True, "show_fps": False, "hud_compact": "auto", "split": "auto", "hud_items": True, "hud_guide": True,
             **PRESETS["low" if is_pi() else "high"]}

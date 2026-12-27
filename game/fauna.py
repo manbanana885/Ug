@@ -170,6 +170,8 @@ class Animal(Creature):
         self.avoid_t = 0.0
         self.path = None           # waypoints round obstacles while chasing
         self.repath = 0.0
+        self.ai_acc = 0.0          # time saved up while waiting for its turn to think (Performance settings)
+        self.going = (0.0, 0.0, 0.0, 0.0)   # how x, y, height and legs were changing at its last turn
         self.los_t = 0.0           # when to re-check the straight line to the target
         self.los_clear = True
         self.alt = (2.4 if sp.id == "bat" else 5.0) if sp.flying else 0.0
@@ -721,6 +723,30 @@ class Animal(Creature):
                     return math.cos(a) * spd, math.sin(a) * spd
         return vx, vy                                          # boxed in: let the slide-along-walls move try
 
+    def carry_on(self, game, dt):
+        """Between turns (Performance > Nearby animals): keep going the same way, legs and all, without thinking."""
+        vx, vy, vz, legs = self.going
+        if self.sp.flying:
+            self.x += vx * dt
+            self.y += vy * dt
+            self.alt += vz * dt
+        elif vx or vy:
+            Creature.move(self, game, vx, vy, dt)
+        self.anim_t += legs * dt
+
+    def take_turn(self, game, dt):
+        """Think for all the time saved up, but only move one frame's worth: carry_on has done the rest."""
+        step, self.ai_acc = min(max(self.ai_acc, dt), 0.4), 0.0
+        x, y, alt, legs = self.x, self.y, self.alt, self.anim_t
+        self.update(game, step)
+        dx, dy = self.x - x, self.y - y
+        if math.hypot(dx, dy) > self.sp.speed * 2.5 * step + 0.5:     # moved bodily (freed from a tree...): leave it there
+            self.going = (0.0, 0.0, 0.0, 0.0)
+            return
+        self.going = (dx / step, dy / step, (self.alt - alt) / step, max(0.0, self.anim_t - legs) / step)
+        k = dt / step
+        self.x, self.y, self.alt, self.anim_t = x + dx * k, y + dy * k, alt + (self.alt - alt) * k, legs + (self.anim_t - legs) * k
+
     def walk_to(self, game, tx, ty, speed, dt):
         """Head for (tx, ty) the smart way (tamed animals and tribe cavemen): round obstacles on a planned route,
         and if it stops getting anywhere, sidestep and plan a fresh way round; still wedged after a while, it
@@ -793,12 +819,15 @@ class Animal(Creature):
             self.los_t = 0.3
             self.los_clear = self.line_clear(game, tx, ty)
         if self.los_clear:
-            self.path = None
+            if self.path is not None:
+                self.path, self.repath = None, 0.0
             return tx, ty
-        if (self.path is None or self.repath <= 0) and game.path_budget > 0:
+        if self.repath <= 0 and game.path_budget > 0:
             game.path_budget -= 1
             self.path = game.find_path(self, tx, ty)
-            self.repath = 1.2
+            # no way there at all (you're on a rock, across water...): that's the slowest search of the lot, so
+            # wait before trying again instead of repeating it every frame
+            self.repath = 1.2 if self.path else random.uniform(2.0, 3.0)
         if self.path:
             while self.path and math.hypot(self.path[0][0] - self.x, self.path[0][1] - self.y) < 0.9:
                 self.path.pop(0)

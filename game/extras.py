@@ -15,7 +15,7 @@ from .config import MAP, WIDTH
 from .entities import Prop, Pickup
 from .fauna import Animal, Species, SIZE_RANK, SIZE_RADIUS
 from .items import ITEMS
-from .world import (WATER, OASIS, GRASS, JUNGLE, SAND, DESERT, GRAVEYARD, ROCK, TAR, TARPIT, RAINFOREST, PINES)
+from .world import (WATER, OASIS, GRASS, JUNGLE, SAND, DESERT, GRAVEYARD, ROCK, TAR, TARPIT, RAINFOREST, PINES, CAVE)
 from .features import PET_NAMES
 
 GOLD = (236, 196, 92)
@@ -1036,7 +1036,9 @@ class ExtrasMixin:
                     q = random.choice(living)
                     ang = random.uniform(0, 2 * math.pi)
                     r = random.uniform(0, 12)
-                    self.meteors.append([q.x + math.cos(ang) * r, q.y + math.sin(ang) * r, 1.8])
+                    x, y = q.x + math.cos(ang) * r, q.y + math.sin(ang) * r
+                    if not self.under_rock(x, y):
+                        self.meteors.append([x, y, 1.8])
             if self.eruption_t <= 0:
                 self.weather.force = None
                 self.say_all("The mountain falls quiet again.", GREY)
@@ -1057,6 +1059,11 @@ class ExtrasMixin:
         self.shake = 1.2
         self.sfx.play("roar", 1.0)
         self.say_all("KA-BOOM! The volcano erupts - watch for falling rocks (look for their shadows)!", RED)
+
+    def under_rock(self, x, y, room=3):
+        """In a cave, or near enough that a falling rock (and its fire) would reach inside?"""
+        isl = self.island
+        return any(isl.biome_at(x + i, y + j) == CAVE for i in range(-room, room + 1) for j in range(-room, room + 1))
 
     def meteor_impact(self, x, y):
         self.sfx.play("rock_break", 1.0, (x, y), self)

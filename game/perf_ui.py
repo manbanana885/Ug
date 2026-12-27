@@ -19,8 +19,12 @@ PANEL = (34, 27, 20)
 OPTIONS = [
     ("fps", "Frame rate", [(60, "60 fps"), (30, "30 fps")],
      "30 fps does half the work every second - the biggest saving. The game plays the same, just less smoothly."),
-    ("far_ai", "Far-away animals", [("full", "Every frame"), ("throttled", "Every 3rd frame")],
-     "Animals out of sight think less often (their time is saved up, so they still move at the right speed)."),
+    ("far_ai", "Far-away animals", [("full", "Every frame"), ("throttled", "Every 3rd frame"), ("asleep", "Asleep")],
+     "What animals out of sight do. Every 3rd frame: think less often. Asleep: nothing at all until you come near "
+     "(except your own pets, and anything already after you)."),
+    ("near_ai", "Nearby animals", [("full", "All at once"), ("turns", "Take turns")],
+     "Take turns: one animal thinks each frame while the others carry on as they were. Any that are attacking or "
+     "right beside you still think every frame."),
     ("effects", "Effects", [("full", "Full"), ("light", "Light")],
      "Light: no sparkles on the water, under half the rain and snow, fewer smoke puffs and lava glows."),
     ("render_scale", "Render resolution", [(1.0, "100%  (1280 x 720)"), (0.75, "75%  (960 x 540)"),

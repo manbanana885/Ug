@@ -307,6 +307,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.cam = self.make_camera()
         self.grid, self.props, self.pickups, self.animals, self.spits, self.projectiles, self.fires = {}, [], [], [], [], [], []
         self.shake, self.animal_timer, self.last_roar = 0.0, 0.0, -99.0
+        self.head_count = []
         self.weather = Weather(self.diff["weather"], self.island_kind())
         self.drops_fx, self.puffs = [], []
         self.reset_island_extras()
@@ -434,6 +435,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.spits = []
         self.shake = 0.0
         self.animal_timer = 0.0
+        self.head_count = []        # species still to be checked (see maintain_animals)
         self.last_roar = -99.0
         self.projectiles = []
         self.weather = Weather(self.diff["weather"], self.island_kind())
@@ -583,8 +585,8 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
             return False
         return self.island.biome_at(x, y) in [b for k in sp.habitat if k in HABITAT for b in HABITAT[k]]
 
-    def spawn_group(self, sp, min_dist=30):
-        for _ in range(300):
+    def spawn_group(self, sp, min_dist=30, tries=300):
+        for _ in range(tries):
             x, y = random.uniform(4, MAP - 4), random.uniform(4, MAP - 4)
             if not self.habitat_ok(sp, x, y):
                 continue
@@ -614,20 +616,19 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         return min([math.hypot(x - q.x, y - q.y) for q in self.players] + [1e9])
 
     def maintain_animals(self):
-        """Every few seconds: top up species that are short (out of sight), thin out extra night hunters at dawn."""
-        herds = {}
-        for a in self.animals:
-            herds.setdefault(a.sp.id, set()).add(id(a.herd))
-        for sp in self.species.values():
-            have = len(herds.get(sp.id, ()))
-            want = self.groups_wanted(sp)
-            if have < int(want):
-                self.spawn_group(sp, min_dist=40)
-            elif sp.night_hunter and have > want + 1:
-                far = [a for a in self.animals if a.sp is sp and self.player_dist(a.x, a.y) > 40]
-                if far:
-                    herd = far[0].herd
-                    self.animals = [a for a in self.animals if a.herd is not herd]
+        """Top up one species if it's short (out of sight), or thin out extra night hunters at dawn. Every few
+        seconds they all go on self.head_count; one is seen to each frame, so the job never holds up a frame."""
+        sp, goes = self.head_count.pop()
+        have = len({id(a.herd) for a in self.animals if a.sp.id == sp.id})
+        want = self.groups_wanted(sp)
+        if have < int(want):
+            if self.spawn_group(sp, min_dist=40, tries=60) is None and goes > 1:
+                self.head_count.append((sp, goes - 1))          # nowhere suitable yet: look some more next frame
+        elif sp.night_hunter and have > want + 1:
+            far = [a for a in self.animals if a.sp is sp and self.player_dist(a.x, a.y) > 40]
+            if far:
+                herd = far[0].herd
+                self.animals = [a for a in self.animals if a.herd is not herd]
 
     # ------------------------------------------------------------------ queries
     def props_near(self, x, y, r):
@@ -2960,24 +2961,7 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.path_budget = 2            # A* searches allowed this frame (see Animal.nav_target)
         living = [q for q in self.players if not q.dead]
         self.frame_no += 1
-        throttle = 3 if self.prefs.get("far_ai") == "throttled" else 0
-        for r in self.animals[:]:
-            r.flash = max(0, r.flash - dt)
-            if not living:
-                break
-            prey = min(living, key=lambda q: (q.x - r.x) ** 2 + (q.y - r.y) ** 2)
-            if abs(r.x - prey.x) < ANIMAL_ACTIVE and abs(r.y - prey.y) < ANIMAL_ACTIVE:
-                if any(abs(r.x - q.x) < 45 and abs(r.y - q.y) < 45 for q in self.local_players):
-                    self.sprites.warm(r.sp.asset, r.scale)          # stream its sprites in before it's on screen
-                step = dt
-                if throttle and not any(abs(r.x - q.x) < FAR_AI and abs(r.y - q.y) < FAR_AI for q in living):
-                    # Performance > far-away animals: off-screen ones think every few frames, with the time saved up
-                    r.ai_acc = getattr(r, "ai_acc", 0.0) + dt
-                    if (self.frame_no + (id(r) >> 4)) % throttle:
-                        continue
-                    step, r.ai_acc = min(r.ai_acc, 0.2), 0.0
-                with self.as_player(prey):                          # it hunts / flees / reacts to its nearest human
-                    r.update(self, step)
+        self.update_animals(dt, living)
         self.update_traps(dt)
         self.update_spike_walls(dt)
         self.separate_animals()
@@ -2986,12 +2970,70 @@ class Game(ExtrasMixin, FeaturesMixin, TropicsMixin):
         self.animal_timer -= dt
         if self.animal_timer <= 0:
             self.animal_timer = 3.0
-            self.maintain_animals()
+            self.head_count = [(sp, 5) for sp in self.species.values()]
             self.sprites.evict(keep={a.sp.asset for a in self.animals})   # keep the island's own beasts loaded
+        elif self.head_count:
+            self.maintain_animals()
         self.shake = max(0.0, self.shake - dt)
         self.follow_camera(dt)
         if self.host is not None:
             self.host.update(self, dt)
+
+    def update_animals(self, dt, living):
+        """Every beast's turn to think and move - fewer of them each frame with the Performance settings:
+        far_ai (out of sight): "throttled" = every 3rd frame, "asleep" = not at all until somebody comes near;
+        near_ai (in sight): "turns" = one thinks each frame while the rest carry on the way they were going."""
+        far_ai, turns = self.prefs.get("far_ai"), self.prefs.get("near_ai") == "turns"
+        waiting = []
+        for r in self.animals[:]:
+            r.flash = max(0, r.flash - dt)
+            if not living:
+                break
+            prey = min(living, key=lambda q: (q.x - r.x) ** 2 + (q.y - r.y) ** 2)
+            if abs(r.x - prey.x) >= ANIMAL_ACTIVE or abs(r.y - prey.y) >= ANIMAL_ACTIVE:
+                continue
+            if any(abs(r.x - q.x) < 45 and abs(r.y - q.y) < 45 for q in self.local_players):
+                self.sprites.warm(r.sp.asset, r.scale)              # stream its sprites in before it's on screen
+            step = dt
+            if not any(abs(r.x - q.x) < FAR_AI and abs(r.y - q.y) < FAR_AI for q in living):
+                if far_ai == "asleep" and not self.kept_awake(r):
+                    r.ai_acc = 0.0
+                    continue
+                if far_ai in ("throttled", "asleep"):
+                    # off-screen ones think every few frames, with the time saved up
+                    r.ai_acc += dt
+                    if (self.frame_no + (id(r) >> 4)) % 3:
+                        continue
+                    step, r.ai_acc = min(r.ai_acc, 0.2), 0.0
+            elif turns and not self.in_a_fight(r, prey):
+                r.ai_acc += dt
+                waiting.append((r, prey))
+                continue
+            else:
+                r.ai_acc = 0.0
+            with self.as_player(prey):                              # it hunts / flees / reacts to its nearest human
+                r.update(self, step)
+        if waiting:
+            turn = max(waiting, key=lambda w: w[0].ai_acc)          # whoever has waited longest
+            for w in waiting:
+                if w is not turn:
+                    w[0].carry_on(self, dt)
+            r, prey = turn
+            if r in self.animals:
+                with self.as_player(prey):
+                    r.take_turn(self, dt)
+
+    @staticmethod
+    def kept_awake(r):
+        """Far-off animals that never sleep: the tribe's own, ones after somebody, and herds on the move."""
+        return (getattr(r, "owner", None) is not None or getattr(r, "rider", None) is not None or r.angry > 0 or
+                r.alerted or r.hit_t > 0 or getattr(r, "stampede", None) is not None)
+
+    @staticmethod
+    def in_a_fight(r, prey):
+        """Nearby animals that must think every frame: ridden, attacking, just hit, or right beside somebody."""
+        return (getattr(r, "rider", None) is not None or r.attack_t >= 0 or r.charge_t > 0 or r.hit_t > 0 or
+                (r.x - prey.x) ** 2 + (r.y - prey.y) ** 2 < 36)
 
     def read_local_inputs(self):
         """Keyboard (player 1) and each local controller -> every local player's move direction."""

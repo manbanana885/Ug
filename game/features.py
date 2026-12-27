@@ -733,7 +733,8 @@ class FeaturesMixin:
             adult = a.adult_scale = self.quirk_scale() if self.quirk in ("tiny", "giant") else 1.0
         g = min(1.0, a.grow)
         frac = a.health / max(1.0, a.max_health)
-        a.scale = adult * (0.55 + 0.45 * g)
+        # it grows in eight steps, not a hair every frame: each new size needs its whole set of sprites loaded
+        a.scale = adult * (0.55 + 0.45 * int(g * 8) / 8)
         a.radius = a.sp.radius * a.scale
         a.shadow = a.sp.radius * 1.1 * a.scale
         a.max_health = a.sp.health * self.diff["beast"] * (0.3 + 0.7 * g)

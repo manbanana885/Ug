@@ -74,8 +74,8 @@ class FrameProfiler:
         w("machine %s  |  %s  |  Python %s  |  pygame-ce %s, SDL %s  |  video driver %s\n" % (
             platform.machine(), platform.platform(terse=True), platform.python_version(), pygame.version.ver,
             ".".join(map(str, pygame.get_sdl_version())), pygame.display.get_driver()))
-        w("settings: fps cap %s, far animals %s, effects %s, render scale %s, graphics chip %s, fullscreen %s\n" % (
-            game.prefs.get("fps"), game.prefs.get("far_ai"), game.prefs.get("effects"), game.prefs.get("render_scale"),
+        w("settings: fps cap %s, far animals %s, nearby animals %s, effects %s, render scale %s, graphics chip %s, fullscreen %s\n" % (
+            game.prefs.get("fps"), game.prefs.get("far_ai"), game.prefs.get("near_ai"), game.prefs.get("effects"), game.prefs.get("render_scale"),
             game.gpu is not None if game.prefs.get("gpu") else False,
             game.prefs.get("fullscreen")))
         w("%d frames timed (+%d profiled), about %.1f fps while playing, %d animals, %d props\n\n" % (
